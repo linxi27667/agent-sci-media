@@ -12,7 +12,12 @@ from PIL import Image
 from agent_sci_media import __version__
 from agent_sci_media.audit import PRINT_WIDTH_PRESETS_CM, audit_directory, write_audit_reports
 from agent_sci_media.backends import list_backends_report
-from agent_sci_media.diagram import list_templates, render_diagram, render_diagram_from_file
+from agent_sci_media.diagram import (
+    TEMPLATE_CATALOG,
+    list_templates,
+    render_diagram,
+    render_diagram_from_file,
+)
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import run_doctor
 from agent_sci_media.enhance import batch_enhance_images, compute_sharpness_metrics, enhance_image
@@ -104,7 +109,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_diagram_templates",
-        "description": "List built-in publication vector diagram templates (architecture, flowchart, layered_stack, comparison_matrix) and contrast-verified color skins.",
+        "description": f"List built-in publication vector diagram templates ({', '.join(TEMPLATE_CATALOG.keys())}) and contrast-verified color skins.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -116,7 +121,7 @@ TOOLS: list[dict[str, Any]] = [
                 "spec_path": {"type": "string"},
                 "spec": {"type": "object"},
                 "out_dir": {"type": "string"},
-                "template": {"type": "string", "enum": ["architecture", "flowchart", "layered_stack", "comparison_matrix"]},
+                "template": {"type": "string", "enum": list(TEMPLATE_CATALOG.keys())},
                 "skin": {"type": "string", "enum": list(SKINS.keys())},
                 "dpi": {"type": "integer", "default": 300},
                 "export_png": {"type": "boolean", "default": True},

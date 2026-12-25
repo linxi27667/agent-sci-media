@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
+jobs:
+  lint-and-test:
+    name: Ruff & Pytest (${{ matrix.os }} · py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        python-version: [ "3.11", "3.12" ]
+        exclude:
+          - os: windows-latest
+            python-version: "3.11"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Sync dependencies
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests
+
+      - name: Run test suite
+        run: uv run python -m pytest -v
+
+      - name: Smoke-test CLI discovery
+        run: uv run agent-sci-media backends --json
+
+      - name: Smoke-test all diagram examples (offline SVG)
+        shell: bash
+        run: |
+          out_dir="${RUNNER_TEMP}/sci-media-smoke"
+          mkdir -p "$out_dir"
+          for spec in examples/*.json; do
+            uv run agent-sci-media diagram "$spec" --out-dir "$out_dir" --no-png --json > /dev/null
+          done

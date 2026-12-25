@@ -11,6 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent_sci_media.diagram.engineering_templates import (
+    ENGINEERING_TEMPLATE_CATALOG,
+    render_engineering_template,
+)
 from agent_sci_media.diagram.svg_primitives import (
     Rect,
     build_accessible_svg,
@@ -60,6 +64,7 @@ TEMPLATE_CATALOG: dict[str, dict[str, Any]] = {
         "required_keys": ["title", "columns", "rows"],
         "optional_keys": ["slug", "subtitle", "desc", "metric_header", "footnote"],
     },
+    **ENGINEERING_TEMPLATE_CATALOG,
 }
 
 
@@ -967,6 +972,8 @@ def render_template_svg(template_name: str, spec: dict[str, Any], skin: Skin) ->
         return _render_layered_stack(spec, skin)
     if t == "comparison_matrix":
         return _render_comparison_matrix(spec, skin)
+    if t in ENGINEERING_TEMPLATE_CATALOG:
+        return render_engineering_template(t, spec, skin)
     raise ValueError(
         f"Unknown template '{template_name}'. Available: {', '.join(sorted(TEMPLATE_CATALOG))}"
     )

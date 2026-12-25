@@ -121,7 +121,7 @@ def orthogonal_path_d(points: list[tuple[float, float]], radius: float = 8.0) ->
     return " ".join(cmds)
 
 
-def render_defs(slug: str, skin: Skin, *, extra_css: str = "") -> str:
+def render_defs(slug: str, skin: Skin, *, extra_css: str = "", extra_defs: str = "") -> str:
     """Emit standard accessible marker defs (all three roles) prefixed with diagram slug."""
     style_tag = f"<style>{extra_css}</style>" if extra_css else ""
     return (
@@ -138,6 +138,7 @@ def render_defs(slug: str, skin: Skin, *, extra_css: str = "") -> str:
         f'<polygon points="8 0, 0 3, 8 6" fill="{skin.accent}"/></marker>'
         f'<marker id="{slug}-arrow-link-start" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">'
         f'<polygon points="8 0, 0 3, 8 6" fill="{skin.link}"/></marker>'
+        f"{extra_defs}"
         f"</defs>"
     )
 
@@ -455,16 +456,19 @@ def build_accessible_svg(
     skin: Skin,
     body_xml: str,
     extra_css: str = "",
+    extra_defs: str = "",
+    diagram_type: str = "",
 ) -> str:
     """Wrap rendered body XML in a strict accessible standalone SVG root."""
     safe_slug = sanitize_slug(slug)
+    dtype_attr = f' data-diagram-type="{xml_esc(diagram_type)}"' if diagram_type else ""
     return (
         f'<svg id="{safe_slug}-root" xmlns="http://www.w3.org/2000/svg" '
         f'width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
-        f'role="img" aria-labelledby="{safe_slug}-title {safe_slug}-desc">\n'
+        f'role="img" aria-labelledby="{safe_slug}-title {safe_slug}-desc"{dtype_attr}>\n'
         f'<title id="{safe_slug}-title">{xml_esc(title[:60])}</title>\n'
         f'<desc id="{safe_slug}-desc">{xml_esc(desc)}</desc>\n'
-        f"{render_defs(safe_slug, skin, extra_css=extra_css)}\n"
+        f"{render_defs(safe_slug, skin, extra_css=extra_css, extra_defs=extra_defs)}\n"
         f'<rect width="{width}" height="{height}" fill="{skin.paper}"/>\n'
         f"{body_xml}\n"
         f"</svg>\n"

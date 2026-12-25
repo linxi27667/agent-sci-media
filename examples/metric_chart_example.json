@@ -1,0 +1,22 @@
+{
+  "template": "metric_chart",
+  "chart_type": "grouped_bar",
+  "slug": "psnr-grouped-bar",
+  "title": "不同图像增强方案在四类工科测试图上的 PSNR 对比",
+  "subtitle": "均值 ± 标准差（n = 20 幅测试图，2× 放大输出，300 DPI）",
+  "x_label": "测试图像场景",
+  "y_label": "PSNR (dB)",
+  "y_min": 20,
+  "y_max": 34,
+  "show_values": true,
+  "show_best": true,
+  "best_direction": "max",
+  "categories": ["电路原理图", "实验波形图", "液晶屏实拍", "硬件实物图"],
+  "series": [
+    {"name": "双线性插值", "values": [24.2, 23.8, 25.1, 26.0], "errors": [0.6, 0.5, 0.7, 0.6]},
+    {"name": "Lanczos + 锐化", "values": [26.8, 26.5, 27.0, 27.9], "errors": [0.5, 0.4, 0.6, 0.5]},
+    {"name": "RL 去模糊增强", "values": [29.4, 29.1, 28.6, 30.2], "errors": [0.4, 0.3, 0.5, 0.4], "focal": true}
+  ],
+  "reference_line": {"value": 28.0, "label": "出版清晰度参考线 28 dB"},
+  "footnote": "注：纵轴采用 20 dB 截断区间以突显方法间差异（已标断轴符号）；三角标记指示每类场景最优均值。"
+}

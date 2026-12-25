@@ -29,17 +29,23 @@ def test_cjk_width_budget_counts_full_width_and_ascii_separately() -> None:
     assert w_mixed > w_ascii + 30
 
 
-def test_all_four_example_templates_render_valid_accessible_svg(tmp_path: Path) -> None:
+def test_all_example_templates_render_valid_accessible_svg(tmp_path: Path) -> None:
     expected = {
         "arch_example.json": "architecture",
         "flowchart_example.json": "flowchart",
         "layered_example.json": "layered_stack",
         "matrix_example.json": "comparison_matrix",
+        "timing_wave_example.json": "timing_wave",
+        "hardware_topology_example.json": "hardware_topology",
+        "metric_chart_example.json": "metric_chart",
+        "metric_chart_line_example.json": "metric_chart",
+        "roadmap_example.json": "roadmap",
+        "roadmap_milestone_example.json": "roadmap",
     }
-    assert len(list_templates()) == 4
+    assert len(list_templates()) == 8
     for filename, tpl in expected.items():
         spec_path = EXAMPLES_DIR / filename
-        out_dir = tmp_path / tpl
+        out_dir = tmp_path / spec_path.stem
         res = render_diagram_from_file(spec_path, out_dir, dpi=300, export_png=False)
         assert res["template"] == tpl
         svg_text = Path(res["svg_path"]).read_text(encoding="utf-8")
@@ -97,3 +103,131 @@ def test_focal_budget_warning_emitted_when_exceeding_two(tmp_path: Path) -> None
     }
     res = render_diagram(spec, tmp_path, export_png=False)
     assert any("focal elements marked" in w for w in res["warnings"])
+
+
+def test_new_engineering_templates_across_light_dark_and_mono_skins(tmp_path: Path) -> None:
+    specs = [
+        EXAMPLES_DIR / "timing_wave_example.json",
+        EXAMPLES_DIR / "hardware_topology_example.json",
+        EXAMPLES_DIR / "metric_chart_example.json",
+        EXAMPLES_DIR / "metric_chart_line_example.json",
+        EXAMPLES_DIR / "roadmap_example.json",
+        EXAMPLES_DIR / "roadmap_milestone_example.json",
+    ]
+    for skin_name in ("academic", "mono-print", "dark"):
+        for spec_path in specs:
+            res = render_diagram_from_file(
+                spec_path,
+                tmp_path / skin_name / spec_path.stem,
+                skin_name=skin_name,
+                export_png=False,
+            )
+            assert res["contrast"]["passed"], f"Skin {skin_name} failed contrast"
+            assert res["geometry_check"]["passed"], f"{spec_path.name} ({skin_name}): {res['geometry_check']['issues']}"
+            assert res["geometry_check"]["diagonal_lines"] == 0
+            assert res["geometry_check"]["font_warnings"] == []
+            svg_text = Path(res["svg_path"]).read_text(encoding="utf-8")
+            assert 'data-diagram-type="' in svg_text
+
+
+def test_metric_chart_bar_truncation_warning_and_zero_baseline(tmp_path: Path) -> None:
+    # Truncated bar chart emits honest-data notice and axis-break path
+    res_trunc = render_diagram(
+        {
+            "template": "metric_chart",
+            "chart_type": "grouped_bar",
+            "title": "Truncated Bar",
+            "y_min": 20,
+            "categories": ["A", "B"],
+            "series": [{"name": "M1", "values": [24, 28], "focal": True}],
+        },
+        tmp_path / "trunc",
+        export_png=False,
+    )
+    assert any("does not start at 0" in w for w in res_trunc["warnings"])
+    assert res_trunc["geometry_check"]["passed"] is True
+
+    # All-zero dataset stays finite and geometry-valid
+    res_zero = render_diagram(
+        {
+            "template": "metric_chart",
+            "chart_type": "grouped_bar",
+            "title": "Zero Bar",
+            "categories": ["A", "B"],
+            "series": [{"name": "M1", "values": [0, 0]}],
+        },
+        tmp_path / "zero",
+        export_png=False,
+    )
+    assert res_zero["geometry_check"]["passed"] is True
+
+
+def test_hardware_topology_multihop_bypass_and_timing_unknown_states(tmp_path: Path) -> None:
+    res_hw = render_diagram(
+        {
+            "template": "hardware_topology",
+            "title": "Multi-hop Bypass Test",
+            "domains": [
+                {"id": "d1", "name": "Power", "nodes": [{"id": "n1", "name": "Vin"}]},
+                {"id": "d2", "name": "Core", "nodes": [{"id": "n2", "name": "MCU", "focal": True}]},
+                {"id": "d3", "name": "IO", "nodes": [{"id": "n3", "name": "CAN"}]},
+            ],
+            "connections": [
+                {"from": "n1", "to": "n2", "label": "3.3V", "role": "accent"},
+                {"from": "n1", "to": "n3", "label": "VBAT_EXT", "role": "link"},
+                {"from": "n2", "to": "n3", "label": "CAN_TX/RX"},
+            ],
+        },
+        tmp_path / "hw",
+        export_png=False,
+    )
+    assert res_hw["geometry_check"]["passed"] is True
+    assert res_hw["geometry_check"]["diagonal_lines"] == 0
+
+    res_tw = render_diagram(
+        {
+            "template": "timing_wave",
+            "title": "Wave States",
+            "slots": 8,
+            "signals": [
+                {"name": "CLK", "kind": "clock", "wave": "P......."},
+                {"name": "DATA", "kind": "logic", "wave": "z0x1x0z1"},
+                {"name": "BUS", "kind": "bus", "segments": [
+                    {"start": 0, "end": 2, "label": "X", "state": "x"},
+                    {"start": 2, "end": 6, "label": "PKT 0x7E", "focal": True},
+                    {"start": 6, "end": 8, "label": "Hi-Z", "state": "z"},
+                ]},
+            ],
+            "edges": [
+                {"slot": 2, "label": "Edge A", "role": "accent"},
+                {"slot": 2.3, "label": "Edge B", "role": "link"},
+            ],
+        },
+        tmp_path / "tw",
+        export_png=False,
+    )
+    assert res_tw["geometry_check"]["passed"] is True
+    assert res_tw["geometry_check"]["diagonal_lines"] == 0
+
+
+def test_roadmap_gantt_and_milestone_collision_free(tmp_path: Path) -> None:
+    res_ms = render_diagram(
+        {
+            "template": "roadmap",
+            "mode": "milestone",
+            "title": "Dense Milestones",
+            "timeline_unit": "W",
+            "milestones": [
+                {"at": 1, "label": "阶段节点一"},
+                {"at": 1.4, "label": "阶段节点二"},
+                {"at": 1.8, "label": "阶段节点三", "focal": True},
+                {"at": 2.2, "label": "阶段节点四"},
+                {"at": 8, "label": "最终验收答辩"},
+            ],
+        },
+        tmp_path / "ms",
+        export_png=False,
+    )
+    assert res_ms["geometry_check"]["passed"] is True
+    assert res_ms["geometry_check"]["overlaps"] == []
+    assert res_ms["geometry_check"]["out_of_bounds"] == []

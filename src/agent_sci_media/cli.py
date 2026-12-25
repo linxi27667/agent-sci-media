@@ -15,7 +15,7 @@ from agent_sci_media.audit import (
     write_audit_reports,
 )
 from agent_sci_media.backends import ALL_BACKENDS, list_backends_report
-from agent_sci_media.diagram import list_templates, render_diagram_from_file
+from agent_sci_media.diagram import TEMPLATE_CATALOG, list_templates, render_diagram_from_file
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import render_doctor_text, run_doctor
 from agent_sci_media.enhance import batch_enhance_images, enhance_image
@@ -282,7 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dia = sub.add_parser("diagram", help="Render JSON/YAML spec to HTML + standalone SVG + high-DPI PNG.")
     p_dia.add_argument("spec", help="Path to JSON or YAML diagram specification.")
     p_dia.add_argument("--out-dir", required=True)
-    p_dia.add_argument("--template", choices=["architecture", "flowchart", "layered_stack", "comparison_matrix"])
+    p_dia.add_argument("--template", choices=list(TEMPLATE_CATALOG.keys()))
     p_dia.add_argument("--skin", choices=list(SKINS.keys()))
     p_dia.add_argument("--dpi", type=int, default=300)
     p_dia.add_argument("--no-png", action="store_true")

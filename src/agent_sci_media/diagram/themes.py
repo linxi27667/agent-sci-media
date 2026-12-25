@@ -145,6 +145,39 @@ FONT_TITLE = "'Instrument Serif', 'Noto Serif', 'Noto Serif SC', Georgia, 'SimSu
 FONT_SANS = "'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif"
 FONT_MONO = "'Geist Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace"
 
+# Desaturated multi-series palettes (adapted from diagram-design style-guide.md).
+# Focal series always uses skin.accent; non-focal series cycle through these tokens.
+SERIES_PALETTE_LIGHT: tuple[str, ...] = (
+    "#5e7a9b",  # dusty-blue
+    "#5a7d52",  # darkened sage (better print contrast)
+    "#9c6b50",  # rust-brown
+    "#6e6479",  # slate
+    "#9a7538",  # muted ochre
+)
+SERIES_PALETTE_DARK: tuple[str, ...] = (
+    "#82a0c0",  # dusty-blue light
+    "#9caf8f",  # sage light
+    "#c9977a",  # rust-brown light
+    "#a89eb3",  # slate light
+    "#d3ad7a",  # mustard light
+)
+SERIES_PALETTE_MONO: tuple[str, ...] = (
+    "#52525b",
+    "#71717a",
+    "#3f3f46",
+    "#27272a",
+    "#8a8a93",
+)
+
+
+def get_series_palette(skin: Skin) -> tuple[str, ...]:
+    """Return a skin-appropriate desaturated palette for multi-series charts."""
+    if skin.name == "mono-print":
+        return SERIES_PALETTE_MONO
+    if skin.polarity == "dark":
+        return SERIES_PALETTE_DARK
+    return SERIES_PALETTE_LIGHT
+
 GOOGLE_FONTS_LINK = (
     "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1"
     "&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600"

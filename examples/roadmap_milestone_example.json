@@ -1,0 +1,16 @@
+{
+  "template": "roadmap",
+  "mode": "milestone",
+  "slug": "defense-milestone-timeline",
+  "title": "项目里程碑与阶段交付时间轴",
+  "subtitle": "按实际周次等比例分布的阶段性验收节点（开题汇报视图）",
+  "timeline_unit": "W",
+  "milestones": [
+    {"at": 1, "label": "需求与指标冻结", "subtitle": "输入/输出与精度约束", "tag": "W1"},
+    {"at": 4, "label": "原理图与 PCB 定版", "subtitle": "ERC/DRC 全零打样", "tag": "W4"},
+    {"at": 8, "label": "首板焊接与 Bring-up", "subtitle": "电源轨与时钟核验", "tag": "W8"},
+    {"at": 11, "label": "协议栈与闭环联调", "subtitle": "RS-485/SPI 压力测试", "tag": "W11", "focal": true},
+    {"at": 16, "label": "论文定稿与答辩", "subtitle": "盲审与图表 300 DPI", "tag": "W16"}
+  ],
+  "footnote": "注：节点水平位置严格按周次等比例映射，避免视觉失真。"
+}

@@ -1,0 +1,67 @@
+{
+  "template": "hardware_topology",
+  "slug": "stm32-power-bus-topology",
+  "title": "主控板电源树与隔离外设硬件拓扑",
+  "subtitle": "24 V 宽压输入 · 三级降压解耦 · 功率地与数字地电气隔离",
+  "domains": [
+    {
+      "id": "pwr_in",
+      "name": "输入与浪涌保护",
+      "tag": "INPUT / PROT",
+      "subtitle": "DC 18–30 V · TVS",
+      "nodes": [
+        {"id": "vin", "name": "24 V 工业电源", "subtitle": "DC 24 V / 2 A", "tag": "PWR", "treatment": "input"},
+        {"id": "prot", "name": "防反接与浪涌保护", "subtitle": "PTC + SMBJ33CA + SS34", "tag": "PROT", "treatment": "security"}
+      ]
+    },
+    {
+      "id": "reg",
+      "name": "电源转换树",
+      "tag": "POWER TREE",
+      "subtitle": "Buck + 低噪 LDO",
+      "nodes": [
+        {"id": "buck5", "name": "5 V Buck 降压", "subtitle": "TPS5430 · η ≈ 91%", "tag": "5V / 3A"},
+        {"id": "ldo33", "name": "3.3 V 低噪 LDO", "subtitle": "RT9013 · 纹波 < 15 mV", "tag": "3.3V / 0.8A"}
+      ]
+    },
+    {
+      "id": "mcu",
+      "name": "核心控制域",
+      "tag": "CORE MCU",
+      "focal": true,
+      "subtitle": "DGND 数字地平面",
+      "nodes": [
+        {"id": "stm32", "name": "STM32F407VET6", "subtitle": "168 MHz · 512 KB Flash", "tag": "MCU", "focal": true}
+      ]
+    },
+    {
+      "id": "io",
+      "name": "外设与现场总线",
+      "tag": "PERIPH / BUS",
+      "subtitle": "PGND / 隔离接口",
+      "nodes": [
+        {"id": "rs485", "name": "隔离 RS-485 接口", "subtitle": "ADM2483 · 115.2 kbps", "tag": "UART1", "treatment": "external"},
+        {"id": "spi_disp", "name": "彩屏与外部 Flash", "subtitle": "SPI1 21 MHz · PA5-PA7", "tag": "SPI"},
+        {"id": "sensor", "name": "传感采集前端", "subtitle": "I2C1 · PB6/PB7 · 100 kHz", "tag": "I2C"}
+      ]
+    }
+  ],
+  "barriers": [
+    {"after_domain": "mcu", "label": "电气隔离 2.5 kVrms", "subtitle": "DGND ∥ PGND"}
+  ],
+  "connections": [
+    {"from": "vin", "to": "prot", "label": "24V / 2A", "role": "accent"},
+    {"from": "prot", "to": "buck5", "label": "24V_F", "role": "accent"},
+    {"from": "buck5", "to": "ldo33", "label": "5V / 1.2A", "role": "accent"},
+    {"from": "ldo33", "to": "stm32", "label": "3.3V / 0.3A", "role": "accent"},
+    {"from": "stm32", "to": "rs485", "label": "USART1 TX/RX", "role": "link", "bidirectional": true},
+    {"from": "stm32", "to": "spi_disp", "label": "SPI1 + CS#", "role": "default"},
+    {"from": "stm32", "to": "sensor", "label": "I2C1 SCL/SDA", "role": "default", "bidirectional": true}
+  ],
+  "rail_summary": [
+    {"rail": "24 V 主输入", "load": "保护前端与工业总线供电", "power": "≤ 48 W"},
+    {"rail": "5 V 中间轨", "load": "彩屏背光、继电器与隔离 DC-DC", "power": "≤ 15 W"},
+    {"rail": "3.3 V 逻辑轨", "load": "MCU 核心、Flash 与传感前端", "power": "≤ 2.6 W"}
+  ],
+  "footnote": "注：强调色实线标识主功率流，蓝色双向总线跨 2.5 kVrms 电气隔离屏障。"
+}

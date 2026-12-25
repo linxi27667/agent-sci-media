@@ -35,6 +35,27 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "render_diagram",
     }.issubset(tool_names)
 
+    # Verify MCP schema enumerates all 8 diagram templates
+    render_tool = next(t for t in listed["result"]["tools"] if t["name"] == "render_diagram")
+    tpl_enum = set(render_tool["inputSchema"]["properties"]["template"]["enum"])
+    assert tpl_enum == {
+        "architecture",
+        "flowchart",
+        "layered_stack",
+        "comparison_matrix",
+        "timing_wave",
+        "hardware_topology",
+        "metric_chart",
+        "roadmap",
+    }
+
+    r_tpl = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "list_diagram_templates", "arguments": {}}}
+    )
+    assert r_tpl is not None and r_tpl["result"]["isError"] is False
+    t_payload = json.loads(r_tpl["result"]["content"][0]["text"])
+    assert len(t_payload["templates"]) == 8
+
     # Call doctor
     rdoc = handle_jsonrpc_message(
         {"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "doctor", "arguments": {}}}
@@ -118,6 +139,35 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     assert rd is not None and rd["result"]["isError"] is False
     d_payload = json.loads(rd["result"]["content"][0]["text"])
     assert Path(d_payload["svg_path"]).is_file()
+
+    # Render one of the new engineering templates via MCP
+    rd2 = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "render_diagram",
+                "arguments": {
+                    "out_dir": str(tmp_path / "diag_tw"),
+                    "template": "timing_wave",
+                    "export_png": False,
+                    "spec": {
+                        "title": "MCP SPI Timing",
+                        "slots": 8,
+                        "signals": [
+                            {"name": "CS#", "wave": "10000001"},
+                            {"name": "SCLK", "kind": "clock", "wave": "0pppppp0"},
+                        ],
+                    },
+                },
+            },
+        }
+    )
+    assert rd2 is not None and rd2["result"]["isError"] is False
+    d2_payload = json.loads(rd2["result"]["content"][0]["text"])
+    assert Path(d2_payload["svg_path"]).is_file()
+    assert d2_payload["geometry_check"]["passed"] is True
 
 
 def test_mcp_stdio_roundtrip() -> None:
