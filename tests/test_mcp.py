@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from agent_sci_media.mcp_server import handle_jsonrpc_message
+
+
+def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
+    init = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init is not None
+    assert init["result"]["serverInfo"]["name"] == "agent-sci-media"
+
+    ping = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+    assert ping == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+    notif = handle_jsonrpc_message({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    assert notif is None
+
+    listed = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+    assert listed is not None
+    tool_names = {t["name"] for t in listed["result"]["tools"]}
+    assert {
+        "list_backends",
+        "get_image_metrics",
+        "audit_images",
+        "enhance_image",
+        "batch_enhance_images",
+        "list_diagram_templates",
+        "render_diagram",
+    }.issubset(tool_names)
+
+    # Call list_backends
+    rb = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "list_backends", "arguments": {}}}
+    )
+    assert rb is not None and rb["result"]["isError"] is False
+    b_payload = json.loads(rb["result"]["content"][0]["text"])
+    assert "auto_selected" in b_payload
+
+    # Call enhance_image + audit_images + render_diagram
+    figs = tmp_path / "figs"
+    figs.mkdir()
+    img = Image.new("RGB", (200, 150), (220, 225, 230))
+    ImageDraw.Draw(img).rectangle((20, 20, 180, 130), fill=(50, 60, 80))
+    img = img.filter(ImageFilter.GaussianBlur(radius=2.0))
+    img_path = figs / "sample.png"
+    img.save(img_path, format="PNG")
+
+    re = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "enhance_image",
+                "arguments": {
+                    "input_path": str(img_path),
+                    "output_path": str(tmp_path / "enh" / "sample.png"),
+                    "scale": 2,
+                    "target_dpi": 300,
+                    "backend": "pillow_numpy_classic",
+                },
+            },
+        }
+    )
+    assert re is not None and re["result"]["isError"] is False
+    e_payload = json.loads(re["result"]["content"][0]["text"])
+    assert e_payload["output_size"] == [400, 300]
+    assert e_payload["is_ai_super_resolution"] is False
+
+    ra = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {"name": "audit_images", "arguments": {"directory": str(figs)}},
+        }
+    )
+    assert ra is not None and ra["result"]["isError"] is False
+    a_payload = json.loads(ra["result"]["content"][0]["text"])
+    assert a_payload["summary"]["total_raster"] == 1
+
+    rd = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "render_diagram",
+                "arguments": {
+                    "out_dir": str(tmp_path / "diag"),
+                    "export_png": False,
+                    "spec": {
+                        "template": "comparison_matrix",
+                        "title": "MCP Matrix",
+                        "columns": [{"name": "A"}, {"name": "B", "focal": True}],
+                        "rows": [{"metric": "Speed", "values": ["partial", "full"]}],
+                    },
+                },
+            },
+        }
+    )
+    assert rd is not None and rd["result"]["isError"] is False
+    d_payload = json.loads(rd["result"]["content"][0]["text"])
+    assert Path(d_payload["svg_path"]).is_file()
+
+
+def test_mcp_stdio_roundtrip() -> None:
+    req = json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/list"}) + "\n"
+    proc = subprocess.run(
+        [sys.executable, "-m", "agent_sci_media.cli", "mcp"],
+        input=req,
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=15,
+    )
+    line = proc.stdout.strip().splitlines()[0]
+    resp = json.loads(line)
+    assert resp["id"] == 9
+    assert len(resp["result"]["tools"]) >= 6

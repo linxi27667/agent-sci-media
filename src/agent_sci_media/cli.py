@@ -1,0 +1,290 @@
+"""Unified CLI entry point for agent-sci-media."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import Any
+
+from agent_sci_media import __version__
+from agent_sci_media.audit import (
+    PRINT_WIDTH_PRESETS_CM,
+    audit_directory,
+    render_audit_markdown,
+    write_audit_reports,
+)
+from agent_sci_media.backends import ALL_BACKENDS, list_backends_report
+from agent_sci_media.diagram import list_templates, render_diagram_from_file
+from agent_sci_media.diagram.themes import SKINS
+from agent_sci_media.enhance import batch_enhance_images, enhance_image
+from agent_sci_media.mcp_server import serve_stdio
+
+
+def _print_json(data: Any) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _cmd_backends(args: argparse.Namespace) -> int:
+    report = list_backends_report()
+    if args.json:
+        _print_json(report)
+        return 0
+    print(f"agent-sci-media v{__version__} — Backend & Rasterizer Discovery")
+    print(
+        f"Auto-selected enhancement backend: {report['auto_selected']} "
+        f"(AI SR: {report['auto_is_ai_super_resolution']})"
+    )
+    print("\nEnhancement backends:")
+    for b in report["backends"]:
+        mark = "OK" if b["available"] else "MISSING"
+        kind = "AI" if b["is_ai_super_resolution"] else "CLASSIC"
+        print(f"  [{mark:7}] {b['name']:24} ({kind:7}) — {b['reason']}")
+    print("\nDiagram SVG -> PNG rasterizers:")
+    rast = report["rasterizers"]
+    print(f"  Preferred: {rast['preferred'] or 'none (HTML/SVG only)'}")
+    print(f"  Playwright: {'OK' if rast['playwright']['installed'] else 'not installed'}")
+    br = rast["browser"]
+    print(f"  Browser CLI: {br['kind'] + ' (' + br['path'] + ')' if br['installed'] else 'not found'}")
+    print(f"  CairoSVG: {'OK' if rast['cairosvg']['installed'] else 'not installed'}")
+    return 0
+
+
+def _cmd_enhance(args: argparse.Namespace) -> int:
+    res = enhance_image(
+        args.input,
+        args.out,
+        scale=args.scale,
+        target_dpi=args.dpi,
+        target_width_cm=args.target_width_cm,
+        fmt=args.format,
+        backend=args.backend,
+        model=args.model,
+        deblur_strength=args.deblur,
+        denoise_strength=args.denoise,
+        tile_size=args.tile,
+        precision=args.precision,
+        gpu_id=args.gpu_id,
+        tiff_compression=args.tiff_compression,
+        make_contact_sheet=not args.no_contact_sheet,
+        contact_sheet_path=args.contact_sheet,
+        allow_overwrite=args.allow_overwrite,
+    )
+    payload = res.to_dict()
+    if args.json:
+        _print_json(payload)
+    else:
+        tag = "AI SR" if res.is_ai_super_resolution else "CLASSICAL FALLBACK"
+        print(f"[{tag}] {res.input_path} -> {res.output_path}")
+        print(f"  Size: {res.original_size[0]}x{res.original_size[1]} -> {res.output_size[0]}x{res.output_size[1]} ({res.scale_used:.2f}x) @ {res.target_dpi} DPI ({res.format})")
+        print(f"  Backend: {res.backend_used} | Model: {res.model_used}")
+        print(f"  Laplacian var: {res.metrics_before['laplacian_var']} -> {res.metrics_after['laplacian_var']} (vs bilinear {res.bilinear_baseline_laplacian_var}, gain {res.sharpness_gain_vs_bilinear:.2f}x)")
+        if res.contact_sheet_path:
+            print(f"  Contact sheet: {res.contact_sheet_path}")
+        for w in res.warnings:
+            print(f"  WARNING: {w}", file=sys.stderr)
+    return 0
+
+
+def _cmd_batch_enhance(args: argparse.Namespace) -> int:
+    manifest = batch_enhance_images(
+        args.input_dir,
+        args.out_dir,
+        recursive=args.recursive,
+        scale=args.scale,
+        target_dpi=args.dpi,
+        target_width_cm=args.target_width_cm,
+        fmt=args.format,
+        backend=args.backend,
+        model=args.model,
+        deblur_strength=args.deblur,
+        denoise_strength=args.denoise,
+        tile_size=args.tile,
+        precision=args.precision,
+        gpu_id=args.gpu_id,
+        make_contact_sheet=not args.no_contact_sheet,
+        allow_same_dir=args.allow_same_dir,
+    )
+    if args.json:
+        _print_json(manifest)
+    else:
+        print(f"Processed {manifest['processed']}/{manifest['total_found']} images (failed: {manifest['failed']})")
+        print(f"Manifest: {manifest['manifest_path']}")
+        if manifest["results"]:
+            first = manifest["results"][0]
+            print(f"Backend used: {first['backend_used']} (AI SR: {first['is_ai_super_resolution']})")
+        for err in manifest["errors"]:
+            print(f"  ERROR: {err['input_path']}: {err['error']}", file=sys.stderr)
+    return 1 if manifest["failed"] > 0 else 0
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    width_cm = PRINT_WIDTH_PRESETS_CM[args.preset] if args.preset else args.print_width_cm
+    report = audit_directory(
+        args.directory,
+        recursive=not args.no_recursive,
+        target_dpi=args.target_dpi,
+        print_width_cm=width_cm,
+        max_height_cm=args.max_height_cm,
+        min_photo_laplacian=args.min_photo_laplacian,
+        min_diagram_edge_p95=args.min_diagram_edge_p95,
+        suggested_output_dir=args.suggested_out_dir,
+    )
+    written = write_audit_reports(report, out_json=args.out_json, out_md=args.out_md)
+    if written:
+        report["reports_written"] = written
+
+    if args.json:
+        _print_json(report)
+    else:
+        print(render_audit_markdown(report))
+        for k, v in written.items():
+            print(f"Saved {k} report -> {v}", file=sys.stderr)
+
+    if args.strict and report["summary"]["fail"] > 0:
+        return 2
+    return 0
+
+
+def _cmd_templates(args: argparse.Namespace) -> int:
+    data = {
+        "templates": list_templates(),
+        "skins": [s.to_dict() for s in SKINS.values()],
+    }
+    if args.json:
+        _print_json(data)
+        return 0
+    print("Built-in diagram templates:")
+    for t in data["templates"]:
+        print(f"  - {t['name']:20} {t['title']}: {t['description']}")
+    print("\nSkins:")
+    for s in data["skins"]:
+        print(f"  - {s['name']:12} ({s['polarity']:5}) {s['description']}")
+    return 0
+
+
+def _cmd_diagram(args: argparse.Namespace) -> int:
+    res = render_diagram_from_file(
+        args.spec,
+        args.out_dir,
+        template=args.template,
+        skin_name=args.skin,
+        dpi=args.dpi,
+        export_png=not args.no_png,
+        font_source=args.font_source,
+        rasterizer=args.rasterizer,
+    )
+    if args.json:
+        _print_json(res)
+    else:
+        print(f"Rendered '{res['slug']}' ({res['template']}, skin={res['skin']})")
+        print(f"  HTML: {res['html_path']}")
+        print(f"  SVG : {res['svg_path']} (geometry_ok={res['geometry_check']['passed']})")
+        if res["png_path"]:
+            print(f"  PNG : {res['png_path']} ({res['png_size'][0]}x{res['png_size'][1]} @ {res['png_dpi']} DPI via {res['rasterizer_used']})")
+        else:
+            print("  PNG : skipped")
+        for w in res["warnings"]:
+            print(f"  WARNING: {w}", file=sys.stderr)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="agent-sci-media",
+        description="Scientific image super-resolution/deblurring, publication vector diagrams, and read-only thesis figure auditing.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_back = sub.add_parser("backends", help="Probe available enhancement backends and SVG->PNG rasterizers.")
+    p_back.add_argument("--json", action="store_true")
+    p_back.set_defaults(func=_cmd_backends)
+
+    p_enh = sub.add_parser("enhance", help="Enhance/upscale one image with DPI metadata and comparison sheet.")
+    p_enh.add_argument("input", help="Input image path.")
+    p_enh.add_argument("--out", help="Output file path.")
+    p_enh.add_argument("--scale", type=float, default=2.0, help="Upscale factor (0.25..4.0).")
+    p_enh.add_argument("--dpi", type=int, default=300, help="Target DPI metadata (e.g., 300 or 600).")
+    p_enh.add_argument("--target-width-cm", type=float, help="Auto-compute scale to hit --dpi at this print width (cm).")
+    p_enh.add_argument("--format", default="png", choices=["auto", "png", "tiff", "jpg", "webp"])
+    p_enh.add_argument("--backend", default="auto", choices=list(ALL_BACKENDS))
+    p_enh.add_argument("--model", help="Real-ESRGAN model name.")
+    p_enh.add_argument("--deblur", type=float, default=0.5, help="Classical RL/unsharp strength (0..1).")
+    p_enh.add_argument("--denoise", type=float, default=0.2, help="Denoise / DNI strength (0..1).")
+    p_enh.add_argument("--tile", type=int, default=0, help="Tile size for Real-ESRGAN (0=auto/none).")
+    p_enh.add_argument("--precision", default="fp16", choices=["fp16", "fp32", "bf16"])
+    p_enh.add_argument("--gpu-id", type=int, default=None)
+    p_enh.add_argument("--tiff-compression", default="tiff_lzw", choices=["tiff_lzw", "tiff_adobe_deflate", "none"])
+    p_enh.add_argument("--contact-sheet", help="Explicit output path for before/after PNG contact sheet.")
+    p_enh.add_argument("--no-contact-sheet", action="store_true")
+    p_enh.add_argument("--allow-overwrite", action="store_true")
+    p_enh.add_argument("--json", action="store_true")
+    p_enh.set_defaults(func=_cmd_enhance)
+
+    p_batch = sub.add_parser("batch-enhance", help="Batch-enhance a directory into a separate output directory.")
+    p_batch.add_argument("input_dir")
+    p_batch.add_argument("--out-dir", required=True)
+    p_batch.add_argument("--recursive", action="store_true")
+    p_batch.add_argument("--scale", type=float, default=2.0)
+    p_batch.add_argument("--dpi", type=int, default=300)
+    p_batch.add_argument("--target-width-cm", type=float)
+    p_batch.add_argument("--format", default="png", choices=["auto", "png", "tiff", "jpg", "webp"])
+    p_batch.add_argument("--backend", default="auto", choices=list(ALL_BACKENDS))
+    p_batch.add_argument("--model")
+    p_batch.add_argument("--deblur", type=float, default=0.5)
+    p_batch.add_argument("--denoise", type=float, default=0.2)
+    p_batch.add_argument("--tile", type=int, default=0)
+    p_batch.add_argument("--precision", default="fp16", choices=["fp16", "fp32", "bf16"])
+    p_batch.add_argument("--gpu-id", type=int, default=None)
+    p_batch.add_argument("--no-contact-sheet", action="store_true")
+    p_batch.add_argument("--allow-same-dir", action="store_true")
+    p_batch.add_argument("--json", action="store_true")
+    p_batch.set_defaults(func=_cmd_batch_enhance)
+
+    p_aud = sub.add_parser("audit", help="Read-only thesis/paper figure auditor (DPI, aspect ratio, blur).")
+    p_aud.add_argument("directory", help="Directory to scan (strictly read-only).")
+    p_aud.add_argument("--no-recursive", action="store_true")
+    p_aud.add_argument("--target-dpi", type=int, default=300)
+    p_aud.add_argument("--print-width-cm", type=float, default=15.0)
+    p_aud.add_argument("--preset", choices=list(PRINT_WIDTH_PRESETS_CM.keys()))
+    p_aud.add_argument("--max-height-cm", type=float, default=22.0)
+    p_aud.add_argument("--min-photo-laplacian", type=float, default=80.0)
+    p_aud.add_argument("--min-diagram-edge-p95", type=float, default=65.0)
+    p_aud.add_argument("--suggested-out-dir")
+    p_aud.add_argument("--out-json")
+    p_aud.add_argument("--out-md")
+    p_aud.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
+    p_aud.add_argument("--json", action="store_true")
+    p_aud.set_defaults(func=_cmd_audit)
+
+    p_tpl = sub.add_parser("templates", help="List built-in diagram templates and color skins.")
+    p_tpl.add_argument("--json", action="store_true")
+    p_tpl.set_defaults(func=_cmd_templates)
+
+    p_dia = sub.add_parser("diagram", help="Render JSON/YAML spec to HTML + standalone SVG + high-DPI PNG.")
+    p_dia.add_argument("spec", help="Path to JSON or YAML diagram specification.")
+    p_dia.add_argument("--out-dir", required=True)
+    p_dia.add_argument("--template", choices=["architecture", "flowchart", "layered_stack", "comparison_matrix"])
+    p_dia.add_argument("--skin", choices=list(SKINS.keys()))
+    p_dia.add_argument("--dpi", type=int, default=300)
+    p_dia.add_argument("--no-png", action="store_true")
+    p_dia.add_argument("--font-source", default="system", choices=["system", "web"])
+    p_dia.add_argument("--rasterizer", default="auto")
+    p_dia.add_argument("--json", action="store_true")
+    p_dia.set_defaults(func=_cmd_diagram)
+
+    p_mcp = sub.add_parser("mcp", help="Run stdio JSON-RPC 2.0 MCP server.")
+    p_mcp.set_defaults(func=lambda _args: serve_stdio())
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

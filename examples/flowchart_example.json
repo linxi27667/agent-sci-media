@@ -1,0 +1,24 @@
+{
+  "template": "flowchart",
+  "slug": "figure-qc-pipeline",
+  "title": "论文配图质量审计与增强闭环流程",
+  "subtitle": "基于等效 DPI、拉普拉斯清晰度与后端诚实声明",
+  "direction": "lr",
+  "nodes": [
+    {"id": "scan", "type": "terminal", "label": "扫描图目录", "subtitle": "只读遍历"},
+    {"id": "metrics", "type": "process", "label": "指标计算", "subtitle": "DPI / LapVar / FFT"},
+    {"id": "gate", "type": "decision", "label": "达标?"},
+    {"id": "enhance", "type": "focal", "label": "超分去模糊", "subtitle": "AI 或经典兜底"},
+    {"id": "export", "type": "io", "label": "出版级导出", "subtitle": "PNG/TIFF 300 DPI"},
+    {"id": "done", "type": "terminal", "label": "通过交付"}
+  ],
+  "edges": [
+    {"from": "scan", "to": "metrics", "label": "元数据"},
+    {"from": "metrics", "to": "gate"},
+    {"from": "gate", "to": "enhance", "label": "未达标", "role": "accent"},
+    {"from": "enhance", "to": "export", "label": "对比图"},
+    {"from": "export", "to": "done"},
+    {"from": "gate", "to": "done", "label": "已达标", "role": "link"},
+    {"from": "export", "to": "metrics", "label": "复检", "dashed": true, "branch": "retry"}
+  ]
+}

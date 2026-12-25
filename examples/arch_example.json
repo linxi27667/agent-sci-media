@@ -1,0 +1,42 @@
+{
+  "template": "architecture",
+  "slug": "dual-node-aiot-arch",
+  "title": "双中枢智能控制与语义交互系统架构",
+  "subtitle": "云端语义通道与设备控制通道解耦示意（示例规范）",
+  "top_tier": [
+    {
+      "name": "云端语义推理服务",
+      "subtitle": "ASR · LLM · TTS / JSON-RPC",
+      "tag": "CLOUD",
+      "edge_label": "WebSocket / TLS",
+      "edge_role": "link"
+    },
+    {
+      "name": "设备消息代理 Broker",
+      "subtitle": "MQTT 3.1.1 · cmd / resp / hb",
+      "tag": "BROKER",
+      "edge_label": "MQTT 二进制协议",
+      "edge_role": "accent"
+    }
+  ],
+  "hub": {
+    "name": "主控决策中枢 (Dual-Core Edge Hub)",
+    "subtitle": "统一状态机 · 离线降级兜底 · 本地交互界面",
+    "modules": [
+      {"name": "多模态交互", "subtitle": "Audio / Vision / Touch"},
+      {"name": "工具调度器", "subtitle": "RPC Whitelist · Check", "focal": true},
+      {"name": "设备状态模型", "subtitle": "EventBus · Rule Engine"},
+      {"name": "人机界面层", "subtitle": "LVGL / Refresh Queue"}
+    ],
+    "footer_bar": {
+      "name": "板载无线协处理器 (SDIO 40 MHz / 2.4 GHz Wi-Fi)",
+      "subtitle": "IEEE 802.11 · TLS Offload"
+    }
+  },
+  "bottom_bus_label": "局域网 MQTT 双向通信：下行控制指令 | 上行状态回报与周期心跳",
+  "bottom_tier": [
+    {"name": "执行节点 A", "subtitle": "Relay · Servo · HB V2"},
+    {"name": "执行节点 B", "subtitle": "RGB · Motor · Scene"},
+    {"name": "传感节点 C", "subtitle": "ADC 500ms · Alert"}
+  ]
+}

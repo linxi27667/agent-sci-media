@@ -1,0 +1,19 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Local model weights & generated media outputs
+weights/
+models/
+outputs/
+tmp/
+*.tmp
+.DS_Store
+Thumbs.db

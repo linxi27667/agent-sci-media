@@ -1,0 +1,53 @@
+{
+  "template": "layered_stack",
+  "slug": "embedded-sw-hw-stack",
+  "title": "Embedded Firmware & Hardware Layered Architecture",
+  "subtitle": "Strict downward dependency separation with cross-cutting safety & telemetry rails",
+  "layers": [
+    {
+      "tag": "L4",
+      "name": "Application & Tasks",
+      "subtitle": "Pure logic & FSM",
+      "modules": [
+        {"name": "Mode Controller", "subtitle": "state_machine.c", "focal": true},
+        {"name": "Telemetry Policy", "subtitle": "mqtt_codec.c"},
+        {"name": "UI Event Queue", "subtitle": "ui_bridge.c"}
+      ]
+    },
+    {
+      "tag": "L3",
+      "name": "Middleware & RTOS",
+      "subtitle": "Scheduling & IPC",
+      "modules": [
+        {"name": "FreeRTOS Kernel", "subtitle": "tick=1 kHz"},
+        {"name": "Protocol Stack", "subtitle": "TCP/IP · MQTT"},
+        {"name": "Ring Buffers", "subtitle": "lock-free SPSC"}
+      ]
+    },
+    {
+      "tag": "L2",
+      "name": "BSP & Drivers",
+      "subtitle": "HAL isolation",
+      "modules": [
+        {"name": "Sensor Drivers", "subtitle": "I2C / ADC"},
+        {"name": "Actuator PWM", "subtitle": "TIM / DMA"},
+        {"name": "NVM Storage", "subtitle": "Flash / CRC32"}
+      ]
+    },
+    {
+      "tag": "L1",
+      "name": "Hardware Platform",
+      "subtitle": "MCU & Peripherals",
+      "modules": [
+        {"name": "SoC Core", "subtitle": "RISC-V / ARM"},
+        {"name": "Power Tree", "subtitle": "24V→5V→3.3V"},
+        {"name": "ESD & Isolation", "subtitle": "TVS / Opto"}
+      ]
+    }
+  ],
+  "inter_layer_labels": ["RPC / Events", "HAL API", "Bus / GPIO"],
+  "side_rails": [
+    {"name": "Safety & Watchdog", "subtitle": "IWDG / CRC", "kind": "security"},
+    {"name": "Trace & Logging", "subtitle": "RTT / Fault", "kind": "ops"}
+  ]
+}

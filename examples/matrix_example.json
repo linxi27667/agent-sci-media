@@ -1,0 +1,22 @@
+{
+  "template": "comparison_matrix",
+  "slug": "sr-backend-matrix",
+  "title": "Enhancement Backend Trade-off Comparison",
+  "subtitle": "Capability summary across neural and deterministic fallback paths",
+  "metric_header": "Criterion",
+  "columns": [
+    {"name": "Bilinear", "subtitle": "Naive"},
+    {"name": "Pillow/NumPy", "subtitle": "RL + Unsharp"},
+    {"name": "OpenCV", "subtitle": "Bilateral + L4"},
+    {"name": "Real-ESRGAN", "subtitle": "NCNN / PyTorch", "focal": true}
+  ],
+  "rows": [
+    {"metric": "Zero extra install", "values": ["full", "full", "partial", "none"]},
+    {"metric": "Texture hallucination", "values": ["none", "none", "none", "full"]},
+    {"metric": "Chroma halo control", "values": ["partial", "full", "full", "full"]},
+    {"metric": "Deterministic math", "values": [true, true, true, false]},
+    {"metric": "DPI metadata stamp", "values": ["none", "full", "full", "full"]},
+    {"metric": "Typical runtime", "unit": "s @ 1k px", "values": ["0.02", "0.35", "0.18", "1.2–4.5"]}
+  ],
+  "footnote": "Note: agent-sci-media explicitly tags every output with backend_used and is_ai_super_resolution."
+}
