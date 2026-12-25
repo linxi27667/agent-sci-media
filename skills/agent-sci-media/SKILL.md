@@ -9,11 +9,12 @@ Operate scientific paper imagery deterministically via CLI (`agent-sci-media` / 
 
 ## Workflow
 
-1. **Inspect available backends first**:
+1. **Diagnose local environment first (honest AI vs classical check)**:
    ```bash
+   agent-sci-media doctor
    agent-sci-media backends --json
    ```
-   Verify whether AI SR (`realesrgan_ncnn_vulkan` / `realesrgan_pytorch`) or classical fallback (`opencv_classic` / `pillow_numpy_classic`) is active, and which rasterizer (`playwright` / `edge` / `chrome` / `cairosvg`) is available.
+   Verify GPU/Vulkan availability, `realesrgan-ncnn-vulkan`, PyTorch/CUDA weights, OpenCV, and SVG->PNG rasterizers (`playwright` / `edge` / `chrome` / `cairosvg`), plus copy-pasteable setup steps when AI SR is missing.
 
 2. **Audit existing paper figures (strictly read-only)**:
    ```bash
@@ -23,10 +24,11 @@ Operate scientific paper imagery deterministically via CLI (`agent-sci-media` / 
 
 3. **Enhance / standardize DPI with honest provenance & contact sheet**:
    ```bash
-   agent-sci-media enhance input.jpg --out enhanced/output.png --scale 2 --dpi 300 --format png --contact-sheet enhanced/output_compare.png
-   agent-sci-media batch-enhance <in-dir> --out-dir <out-dir> --scale 2 --dpi 300 --format png
+   agent-sci-media enhance input.jpg --out enhanced/output.png --target-width-cm 15 --dpi 300 --format png --contact-sheet enhanced/output_compare.png
+   agent-sci-media enhance ui_photo.jpg --out enhanced/ui_photo.png --target-width-cm 15 --dpi 300 --deblur 0.25 --denoise 0.45 --format png
+   agent-sci-media batch-enhance <in-dir> --out-dir <out-dir> --target-width-cm 15 --dpi 300 --format png
    ```
-   Always surface `backend_used`, `is_ai_super_resolution`, and `fallback_reason` to the user. If `is_ai_super_resolution` is `false`, explicitly disclose that deterministic classical Lanczos + deblur/unsharp resampling ran rather than neural Real-ESRGAN.
+   Use `--target-width-cm` (e.g. `15` for A4 body) to hit `300 DPI` without unnecessarily bloating PNG size via blind `2x` scaling. For camera-captured LCD/screen photos, dial down sharpening (`--deblur 0.25 --denoise 0.45`) to avoid amplifying moiré grids. Always surface `backend_used`, `is_ai_super_resolution`, and `fallback_reason` to the user. If `is_ai_super_resolution` is `false`, explicitly disclose that deterministic classical Lanczos + deblur/unsharp resampling ran rather than neural Real-ESRGAN.
 
 4. **Generate publication-grade vector diagrams**:
    ```bash
@@ -39,6 +41,7 @@ Operate scientific paper imagery deterministically via CLI (`agent-sci-media` / 
 
 ## MCP Tools (`agent-sci-media mcp`)
 
+- `doctor`
 - `list_backends`
 - `get_image_metrics`
 - `audit_images`

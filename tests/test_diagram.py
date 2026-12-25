@@ -46,6 +46,9 @@ def test_all_four_example_templates_render_valid_accessible_svg(tmp_path: Path) 
         geom = check_svg_geometry(svg_text)
         assert geom["passed"], f"{filename} geometry failed: {geom['issues']}"
         assert geom["diagonal_lines"] == 0
+        assert geom["text_count"] > 0
+        assert geom["min_font_size"] is not None and geom["min_font_size"] >= 8.0
+        assert geom["font_warnings"] == [], f"{filename} font warnings: {geom['font_warnings']}"
         assert Path(res["html_path"]).is_file()
         # Offline font_source='system' must contain zero Google Fonts requests
         html_text = Path(res["html_path"]).read_text(encoding="utf-8")

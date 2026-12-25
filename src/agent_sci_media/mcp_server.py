@@ -14,9 +14,15 @@ from agent_sci_media.audit import PRINT_WIDTH_PRESETS_CM, audit_directory, write
 from agent_sci_media.backends import list_backends_report
 from agent_sci_media.diagram import list_templates, render_diagram, render_diagram_from_file
 from agent_sci_media.diagram.themes import SKINS
+from agent_sci_media.doctor import run_doctor
 from agent_sci_media.enhance import batch_enhance_images, compute_sharpness_metrics, enhance_image
 
 TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "doctor",
+        "description": "Honest local environment diagnostic checking realesrgan-ncnn-vulkan, model weight directories, PyTorch/CUDA, Pillow/NumPy/OpenCV, Playwright/Edge/Chrome/CairoSVG, GPU availability, and copy-pasteable installation instructions.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
     {
         "name": "list_backends",
         "description": "Probe available super-resolution backends (realesrgan-ncnn-vulkan, PyTorch Real-ESRGAN, OpenCV classical fallback, Pillow/NumPy classical fallback), SR model catalog, and SVG->PNG rasterizers (Playwright/Edge/Chrome/CairoSVG).",
@@ -124,6 +130,9 @@ TOOLS: list[dict[str, Any]] = [
 
 
 def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == "doctor":
+        return run_doctor()
+
     if name == "list_backends":
         return list_backends_report()
 

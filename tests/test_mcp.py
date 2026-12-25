@@ -25,6 +25,7 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     assert listed is not None
     tool_names = {t["name"] for t in listed["result"]["tools"]}
     assert {
+        "doctor",
         "list_backends",
         "get_image_metrics",
         "audit_images",
@@ -33,6 +34,15 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "list_diagram_templates",
         "render_diagram",
     }.issubset(tool_names)
+
+    # Call doctor
+    rdoc = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "doctor", "arguments": {}}}
+    )
+    assert rdoc is not None and rdoc["result"]["isError"] is False
+    doc_payload = json.loads(rdoc["result"]["content"][0]["text"])
+    assert doc_payload["overall_status"] in {"ready_ai", "ready_classic_only", "degraded"}
+    assert "remediation_steps" in doc_payload
 
     # Call list_backends
     rb = handle_jsonrpc_message(

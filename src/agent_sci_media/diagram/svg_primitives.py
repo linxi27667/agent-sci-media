@@ -165,12 +165,12 @@ def render_arrow_label(
         pad_x = 8
         tw = estimate_text_width(display, font_size, is_mono=False)
     else:
-        font_size = 8.5
+        font_size = 9.5
         font_family = FONT_MONO
         weight = "500"
-        tracking = 0.45
+        tracking = 0.4
         display = text.strip().upper()
-        box_h = 14
+        box_h = 16
         pad_x = 6
         tw = estimate_text_width(display, font_size, is_mono=True, letter_spacing=tracking)
 
@@ -339,31 +339,31 @@ def render_node_box(
     top_offset = 0.0
     if tag:
         tag_is_cjk = contains_cjk(tag)
-        tag_fs = 12.0 if tag_is_cjk else 7.5
+        tag_fs = 12.0 if tag_is_cjk else 8.5
         tag_font = FONT_SANS if tag_is_cjk else FONT_MONO
         tag_disp = tag if tag_is_cjk else tag.upper()
-        tw = estimate_text_width(tag_disp, tag_fs, is_mono=not tag_is_cjk, letter_spacing=0.0 if tag_is_cjk else 0.5)
-        tag_w = max(28, snap4(tw + 12))
-        tag_h = 18 if tag_is_cjk else 13
+        tw = estimate_text_width(tag_disp, tag_fs, is_mono=not tag_is_cjk, letter_spacing=0.0 if tag_is_cjk else 0.45)
+        tag_w = max(32, snap4(tw + 12))
+        tag_h = 18 if tag_is_cjk else 15
         tx, ty = rect.x + 10, rect.y + 8
         parts.append(
             f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tag_w}" height="{tag_h}" rx="2" '
             f'fill="none" stroke="{tag_stroke}" stroke-width="0.8" stroke-opacity="0.7"/>'
         )
-        tag_ls = "" if tag_is_cjk else ' letter-spacing="0.5"'
+        tag_ls = "" if tag_is_cjk else ' letter-spacing="0.45"'
         parts.append(
             f'<text x="{tx + tag_w / 2:.1f}" y="{ty + tag_h * 0.74:.1f}" fill="{tag_stroke}" '
             f'font-size="{tag_fs:.1f}" font-family="{xml_esc(tag_font)}" font-weight="500" '
             f'text-anchor="middle"{tag_ls}>{xml_esc(tag_disp)}</text>'
         )
-        top_offset = tag_h + 6
+        top_offset = tag_h + 4
 
     inner_w = max(48.0, rect.w - 20.0)
     title_fs = 13.0 if contains_cjk(title) else 12.5
     title_lines = wrap_lines(title, inner_w, title_fs, is_mono=False)
 
     sub_is_cjk = contains_cjk(subtitle)
-    sub_fs = 12.0 if sub_is_cjk else 9.5
+    sub_fs = 12.0 if sub_is_cjk else 10.0
     sub_font = FONT_SANS if sub_is_cjk else FONT_MONO
     sub_lines = wrap_lines(subtitle, inner_w, sub_fs, is_mono=not sub_is_cjk) if subtitle else []
 
@@ -372,7 +372,8 @@ def render_node_box(
     gap_ts = 5.0 if sub_lines else 0.0
     total_h = len(title_lines) * title_lh + gap_ts + len(sub_lines) * sub_lh
     usable_top = rect.y + (top_offset + 6 if top_offset else 8)
-    usable_h = max(total_h, rect.bottom - 8 - usable_top)
+    usable_bottom = rect.bottom - 8
+    usable_h = max(total_h, usable_bottom - usable_top)
     y_cursor = usable_top + (usable_h - total_h) / 2.0 + title_fs * 0.85
 
     for line in title_lines:
@@ -432,11 +433,11 @@ def render_legend(
             parts.append(f'<polygon points="{x + 20:.1f},{cy - 3:.1f} {x + 26:.1f},{cy:.1f} {x + 20:.1f},{cy + 3:.1f}" fill="{color}"/>')
 
         is_cjk = contains_cjk(label)
-        fs = 12.0 if is_cjk else 9.5
+        fs = 12.0 if is_cjk else 10.0
         ff = FONT_SANS if is_cjk else FONT_MONO
         tx = x + (24 if kind in ("box", "focal") else 32)
         parts.append(
-            f'<text x="{tx:.1f}" y="{cy + (4.2 if is_cjk else 3.2):.1f}" fill="{skin.soft}" '
+            f'<text x="{tx:.1f}" y="{cy + (4.2 if is_cjk else 3.4):.1f}" fill="{skin.soft}" '
             f'font-size="{fs:.1f}" font-family="{xml_esc(ff)}">{xml_esc(label)}</text>'
         )
         lw = estimate_text_width(label, fs, is_mono=not is_cjk)
@@ -499,10 +500,28 @@ def check_svg_geometry(svg_text: str) -> dict[str, Any]:
     diagonal_lines = 0
     out_of_bounds: list[str] = []
     node_rects: list[Rect] = []
+    text_count = 0
+    min_font_size: float | None = None
+    font_warnings: list[str] = []
 
     for elem in root.iter():
         tag = ns_strip(elem.tag)
-        if tag == "line":
+        if tag == "text":
+            text_count += 1
+            raw_fs = elem.attrib.get("font-size", "").strip()
+            txt_content = "".join(elem.itertext()).strip()
+            if raw_fs:
+                try:
+                    fs_val = float(raw_fs.replace("px", ""))
+                    if min_font_size is None or fs_val < min_font_size:
+                        min_font_size = fs_val
+                    if contains_cjk(txt_content) and fs_val < 12.0:
+                        font_warnings.append(f"CJK text '{txt_content[:18]}' font-size {fs_val}px < 12px floor.")
+                    elif not contains_cjk(txt_content) and fs_val < 8.0:
+                        font_warnings.append(f"Latin text '{txt_content[:18]}' font-size {fs_val}px < 8px floor.")
+                except ValueError:
+                    pass
+        elif tag == "line":
             x1 = float(elem.attrib.get("x1", 0))
             y1 = float(elem.attrib.get("y1", 0))
             x2 = float(elem.attrib.get("x2", 0))
@@ -540,6 +559,9 @@ def check_svg_geometry(svg_text: str) -> dict[str, Any]:
         "passed": len(issues) == 0,
         "viewbox": [vb_w, vb_h],
         "node_count": len(node_rects),
+        "text_count": text_count,
+        "min_font_size": min_font_size,
+        "font_warnings": font_warnings,
         "diagonal_lines": diagonal_lines,
         "overlaps": overlaps,
         "out_of_bounds": out_of_bounds,

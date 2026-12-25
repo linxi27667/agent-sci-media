@@ -9,32 +9,41 @@ AI-native scientific figure toolkit built for theses, papers, and technical repo
    Generates self-contained offline-ready `.html`, accessible XML-valid standalone `.svg`, and 300/600 DPI `.png` (via auto-detected Playwright, Edge/Chrome headless, or CairoSVG) from compact JSON/YAML specs. Built-in templates: `architecture`, `flowchart`, `layered_stack`, `comparison_matrix`.
 3. **Read-Only Paper Figure Auditor (`audit`)**:
    Scans a figure directory without modifying a single byte inside it. Reports pixel sizes, embedded DPI metadata, effective DPI at print width (`a4-body`, `ieee-single`, `nature-double`, etc.), aspect ratios, photo/diagram-aware sharpness metrics (Laplacian variance, Tenengrad Sobel energy, p95 edge sharpness, FFT high-frequency ratio), severity flags, and copy-pasteable fix commands.
-4. **Stdio MCP Server (`agent-sci-media mcp`)**:
-   Zero-SDK JSON-RPC 2.0 MCP server exposing `list_backends`, `get_image_metrics`, `audit_images`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, and `render_diagram`.
+4. **Environment Doctor (`doctor`)**:
+   Diagnoses `realesrgan-ncnn-vulkan`, local model weight directories, PyTorch/CUDA, Pillow/NumPy/OpenCV, Playwright/Edge/Chrome/CairoSVG, and GPU/Vulkan tooling, then prints copy-pasteable local setup instructions without ever pretending missing AI engines are installed.
+5. **Stdio MCP Server (`agent-sci-media mcp`)**:
+   Zero-SDK JSON-RPC 2.0 MCP server exposing `doctor`, `list_backends`, `get_image_metrics`, `audit_images`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, and `render_diagram`.
 
 ## Quick Start (`uv`)
 
 ```bash
 uv sync --extra dev
 
-# 1. Inspect available SR backends & PNG rasterizers
-uv run agent-sci-media backends
+# 1. Run environment doctor (AI SR engines, weights, CUDA/Vulkan, rasterizers + setup guide)
+uv run agent-sci-media doctor
 
-# 2. Audit a thesis figure directory (strictly read-only)
+# 2. Inspect compact backend/model discovery JSON
+uv run agent-sci-media backends --json
+
+# 3. Audit a thesis figure directory (strictly read-only)
 uv run agent-sci-media audit path/to/figs --preset a4-body --target-dpi 300 --out-md audit.md --out-json audit.json
 
-# 3. Enhance one blurry/low-res figure with 300 DPI metadata & ROI contact sheet
-uv run agent-sci-media enhance path/to/fig.jpg --out enhanced/fig.png --scale 2 --dpi 300 --format png
+# 4. Enhance one blurry/low-res figure to exact 15 cm @ 300 DPI with ROI contact sheet
+uv run agent-sci-media enhance path/to/fig.jpg --out enhanced/fig.png --target-width-cm 15 --dpi 300 --format png
 
-# 4. Batch enhance a folder into a separate directory
-uv run agent-sci-media batch-enhance path/to/figs --out-dir enhanced/ --recursive --scale 2 --dpi 300
+# 5. Batch enhance a folder into a separate directory
+uv run agent-sci-media batch-enhance path/to/figs --out-dir enhanced/ --recursive --target-width-cm 15 --dpi 300
 
-# 5. Render a publication vector diagram (HTML + SVG + 300 DPI PNG)
+# 6. Render a publication vector diagram (HTML + SVG + 300 DPI PNG)
 uv run agent-sci-media diagram examples/arch_example.json --out-dir outputs/diagrams --skin academic --dpi 300
 
-# 6. Run stdio MCP server
+# 7. Run stdio MCP server
 uv run agent-sci-media mcp
 ```
+
+## Real-Thesis Remediation Playbook
+
+See [examples/thesis_audit_remediation_guide.md](examples/thesis_audit_remediation_guide.md) for an anonymized 20-figure thesis audit summary (`4 pass / 1 warn / 15 fail`), isolated temp-copy enhancement benchmarks (`--target-width-cm 15` vs `--scale 2`), and moiré-safe tuning (`--deblur 0.25 --denoise 0.45`) for camera-captured LCD UI photos.
 
 ## Optional Backends
 

@@ -87,10 +87,10 @@ def _render_svg_title_block(
     parts: list[str] = []
     if eyebrow:
         ey_cjk = contains_cjk(eyebrow)
-        fs = 12.0 if ey_cjk else 8.5
+        fs = 12.0 if ey_cjk else 9.5
         ff = FONT_SANS if ey_cjk else FONT_MONO
         disp = eyebrow if ey_cjk else eyebrow.upper()
-        ey_ls = "" if ey_cjk else 'letter-spacing="1.3"'
+        ey_ls = "" if ey_cjk else 'letter-spacing="1.2"'
         parts.append(
             f'<text x="36" y="24" fill="{skin.muted}" font-size="{fs:.1f}" '
             f'font-family="{xml_esc(ff)}" font-weight="500" '
@@ -201,9 +201,11 @@ def _render_architecture(spec: dict[str, Any], skin: Skin) -> tuple[str, list[st
     # Bottom tier boxes
     bot_rects: list[tuple[Rect, dict[str, Any]]] = []
     bot_corridor_mid_y = y + 36
+    bus_y = y + 48
     if bottom_tier:
-        y += 72 if bottom_bus_label else 60
+        y += 92 if bottom_bus_label else 60
         bot_corridor_mid_y = hub_rect.bottom + (y - hub_rect.bottom) / 2.0
+        bus_y = y - 28
         bot_h = 104
         n_bot = len(bottom_tier)
         bw = snap4((usable_w - (n_bot - 1) * tier_gap) / n_bot, mode="floor")
@@ -268,42 +270,72 @@ def _render_architecture(spec: dict[str, Any], skin: Skin) -> tuple[str, list[st
             )
 
     if bot_rects:
-        for rect, node in bot_rects:
-            edge_role = str(node.get("edge_role") or "default")
-            conn_label = "" if bottom_bus_label else str(node.get("edge_label") or "")
-            bidir = bool(node.get("bidirectional", True))
-            x_conn = rect.cx
-            pts = [(x_conn, hub_rect.bottom), (x_conn, rect.y)]
+        if bottom_bus_label and len(bot_rects) >= 2:
+            # Structured bus topology: hub center trunk -> label capsule -> horizontal bus -> per-node drops
+            trunk_x = hub_rect.cx
+            first_cx = bot_rects[0][0].cx
+            last_cx = bot_rects[-1][0].cx
+            # Vertical trunk from hub bottom to horizontal bus (bidirectional)
             body_parts.append(
-                render_connector(
-                    pts,
-                    slug,
-                    skin,
-                    role=edge_role,
-                    bidirectional=bidir,
-                    label=conn_label,
-                    label_pos=(x_conn, bot_corridor_mid_y),
-                    label_orientation="right",
-                )
+                f'<line x1="{trunk_x:.1f}" y1="{hub_rect.bottom:.1f}" x2="{trunk_x:.1f}" y2="{bus_y:.1f}" '
+                f'stroke="{skin.muted}" stroke-width="1.35" '
+                f'marker-start="url(#{slug}-arrow-start)"/>'
             )
-        if bottom_bus_label:
+            # Horizontal distribution bus bar
+            body_parts.append(
+                f'<line x1="{first_cx:.1f}" y1="{bus_y:.1f}" x2="{last_cx:.1f}" y2="{bus_y:.1f}" '
+                f'stroke="{skin.muted}" stroke-width="1.5"/>'
+            )
+            # Per-node vertical drop connectors from bus bar down to each node
+            for rect, node in bot_rects:
+                edge_role = str(node.get("edge_role") or "default")
+                pts = [(rect.cx, bus_y), (rect.cx, rect.y)]
+                body_parts.append(
+                    render_connector(
+                        pts,
+                        slug,
+                        skin,
+                        role=edge_role,
+                        bidirectional=False,
+                    )
+                )
+            # Centered protocol capsule positioned cleanly above the horizontal bus bar
             is_cjk = contains_cjk(bottom_bus_label)
-            fs = 12.0 if is_cjk else 9.0
+            fs = 12.0 if is_cjk else 9.5
             ff = FONT_SANS if is_cjk else FONT_MONO
             lw = estimate_text_width(bottom_bus_label, fs, is_mono=not is_cjk)
-            pw = min(usable_w - 16, snap4(lw + 24))
+            pw = min(usable_w - 16, snap4(lw + 28))
             ph = 24
-            px = view_w / 2.0 - pw / 2.0
-            py = bot_corridor_mid_y - ph / 2.0
+            px = trunk_x - pw / 2.0
+            py = (hub_rect.bottom + bus_y) / 2.0 - ph / 2.0 + 1.0
             body_parts.append(
                 f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw}" height="{ph}" rx="4" '
-                f'fill="{skin.paper}" stroke="{skin.rule_solid}" stroke-width="0.9"/>'
+                f'fill="{skin.paper}" stroke="{skin.rule_solid}" stroke-width="1.0"/>'
             )
             body_parts.append(
-                f'<text x="{view_w / 2.0:.1f}" y="{py + ph * 0.70:.1f}" fill="{skin.soft}" '
+                f'<text x="{trunk_x:.1f}" y="{py + ph * 0.70:.1f}" fill="{skin.soft}" '
                 f'font-size="{fs:.1f}" font-weight="500" font-family="{xml_esc(ff)}" text-anchor="middle">'
                 f"{xml_esc(bottom_bus_label)}</text>"
             )
+        else:
+            for rect, node in bot_rects:
+                edge_role = str(node.get("edge_role") or "default")
+                conn_label = str(node.get("edge_label") or "")
+                bidir = bool(node.get("bidirectional", True))
+                x_conn = rect.cx
+                pts = [(x_conn, hub_rect.bottom), (x_conn, rect.y)]
+                body_parts.append(
+                    render_connector(
+                        pts,
+                        slug,
+                        skin,
+                        role=edge_role,
+                        bidirectional=bidir,
+                        label=conn_label,
+                        label_pos=(x_conn, bot_corridor_mid_y),
+                        label_orientation="right",
+                    )
+                )
 
     # 3. Draw node boxes on top of strokes
     for rect, node in top_rects:
@@ -411,10 +443,27 @@ def _render_flowchart(spec: dict[str, Any], skin: Skin) -> tuple[str, list[str]]
             return (max(148, w + 16), 88)
         if ntype == "terminal":
             return (max(124, w), 56)
-        return (w, 72 if sub else 56)
+        if ntype == "io":
+            return (max(148, w), 88 if sub else 68)
+        return (w, 76 if sub else 56)
 
     sizes = [_node_size(n) for n in nodes]
-    step_gap = 64 if any(e.get("label") for e in edges) else 48
+    inline_edge_labels = [
+        str(e.get("label") or "")
+        for e in edges
+        if str(e.get("from")) in idx_map
+        and str(e.get("to")) in idx_map
+        and idx_map[str(e["to"])] == idx_map[str(e["from"])] + 1
+        and str(e.get("label") or "").strip()
+    ]
+    if inline_edge_labels:
+        max_lbl_px = max(
+            estimate_text_width(lbl, 12.0 if contains_cjk(lbl) else 9.5, is_mono=not contains_cjk(lbl))
+            for lbl in inline_edge_labels
+        )
+        step_gap = max(76, snap4(max_lbl_px + 36))
+    else:
+        step_gap = 52
     has_back_edge = any(idx_map.get(str(e["to"]), 0) < idx_map.get(str(e["from"]), 0) for e in edges if str(e["from"]) in idx_map and str(e["to"]) in idx_map)
     has_skip_edge = any(idx_map.get(str(e["to"]), 0) > idx_map.get(str(e["from"]), 0) + 1 for e in edges if str(e["from"]) in idx_map and str(e["to"]) in idx_map)
 
@@ -786,10 +835,13 @@ def _render_comparison_matrix(spec: dict[str, Any], skin: Skin) -> tuple[str, li
         col_ws[-1] += (view_w - margin_x * 2 - metric_col_w - sum(col_ws))
 
     hdr_top = 88 if subtitle else 68
-    th_h = 60 if any(c.get("subtitle") for c in columns) else 44
+    th_h = 62 if any(c.get("subtitle") for c in columns) else 44
     row_h = 44
     table_h = th_h + len(rows) * row_h
-    footer_space = 72 if footnote else 52
+    footnote_fs = 12.0 if contains_cjk(footnote) else 11.0
+    footnote_lines = wrap_lines(footnote, view_w - margin_x * 2 - 24, footnote_fs) if footnote else []
+    footnote_lh = footnote_fs * 1.4
+    footer_space = (48 + len(footnote_lines) * footnote_lh + 12) if footnote_lines else 48
     view_h = snap4(hdr_top + table_h + footer_space)
 
     body_parts = [_render_svg_title_block(view_w, title, subtitle, skin, eyebrow="COMPARISON MATRIX")]
@@ -818,7 +870,7 @@ def _render_comparison_matrix(spec: dict[str, Any], skin: Skin) -> tuple[str, li
     mh_ls = "" if mh_cjk else 'letter-spacing="1.0"'
     body_parts.append(
         f'<text x="{margin_x + 12}" y="{hdr_top + th_h * 0.58:.1f}" fill="{skin.muted}" '
-        f'font-size="{12 if mh_cjk else 9.5}" font-family="{xml_esc(FONT_SANS if mh_cjk else FONT_MONO)}" '
+        f'font-size="{12 if mh_cjk else 10.0}" font-family="{xml_esc(FONT_SANS if mh_cjk else FONT_MONO)}" '
         f'font-weight="600" {mh_ls}>{xml_esc(metric_header if mh_cjk else metric_header.upper())}</text>'
     )
     for x0, cw, col in zip(col_xs, col_ws, columns, strict=True):
@@ -834,8 +886,8 @@ def _render_comparison_matrix(spec: dict[str, Any], skin: Skin) -> tuple[str, li
         if col_sub:
             sc = contains_cjk(col_sub)
             body_parts.append(
-                f'<text x="{x0 + cw / 2:.1f}" y="{hdr_top + 44:.1f}" fill="{skin.soft}" '
-                f'font-size="{11.5 if sc else 9.5}" font-family="{xml_esc(FONT_SANS if sc else FONT_MONO)}" '
+                f'<text x="{x0 + cw / 2:.1f}" y="{hdr_top + 46:.1f}" fill="{skin.soft}" '
+                f'font-size="{12.0 if sc else 10.0}" font-family="{xml_esc(FONT_SANS if sc else FONT_MONO)}" '
                 f'text-anchor="middle">{xml_esc(col_sub)}</text>'
             )
 
@@ -882,21 +934,24 @@ def _render_comparison_matrix(spec: dict[str, Any], skin: Skin) -> tuple[str, li
             f'stroke="{rule_color}" stroke-width="{rule_w}"/>'
         )
 
-    # Compact key for Harvey balls
+    # Compact key for Harvey balls (dynamic spacing prevents overlap)
     key_y = hdr_top + table_h + 24
-    kx = margin_x + 12
+    kx = margin_x + 12.0
     for lv, lbl in (("full", "Full / Yes"), ("partial", "Partial"), ("none", "None / No")):
         body_parts.append(_render_harvey_ball(kx + 6, key_y, 5.5, lv, skin.muted, skin.surface))
         body_parts.append(
-            f'<text x="{kx + 18}" y="{key_y + 3.5:.1f}" fill="{skin.soft}" font-size="9.5" '
+            f'<text x="{kx + 18:.1f}" y="{key_y + 3.6:.1f}" fill="{skin.soft}" font-size="10.0" '
             f'font-family="{xml_esc(FONT_MONO)}">{lbl}</text>'
         )
-        kx += 116
-    if footnote:
-        body_parts.append(
-            f'<text x="{margin_x + 12}" y="{key_y + 24}" fill="{skin.muted}" font-size="11.5" '
-            f'font-family="{xml_esc(FONT_SANS)}">{xml_esc(footnote)}</text>'
-        )
+        kx += 18.0 + estimate_text_width(lbl, 10.0, is_mono=True) + 28.0
+    if footnote_lines:
+        fy = key_y + 24.0
+        for line in footnote_lines:
+            body_parts.append(
+                f'<text x="{margin_x + 12}" y="{fy:.1f}" fill="{skin.muted}" font-size="{footnote_fs:.1f}" '
+                f'font-family="{xml_esc(FONT_SANS)}">{xml_esc(line)}</text>'
+            )
+            fy += footnote_lh
 
     svg = build_accessible_svg(slug=slug, title=title, desc=desc, width=view_w, height=view_h, skin=skin, body_xml="\n".join(body_parts))
     return svg, warnings

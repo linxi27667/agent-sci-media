@@ -453,9 +453,10 @@ def enhance_image(
     resolved_backend = select_backend(requested=backend, model=model)
     warnings: list[str] = []
     if not resolved_backend.is_ai_super_resolution:
+        reasons = "; ".join(r.rstrip(".") for r in resolved_backend.fallback_reasons)
         warnings.append(
             f"NON-AI FALLBACK USED: '{resolved_backend.selected}' ran deterministic classical resampling/deblurring "
-            f"(not neural Real-ESRGAN). Reasons: {'; '.join(resolved_backend.fallback_reasons) or 'explicitly selected'}."
+            f"(not neural Real-ESRGAN). Reasons: {reasons or 'explicitly selected'}."
         )
 
     with Image.open(src) as opened:

@@ -17,6 +17,7 @@ from agent_sci_media.audit import (
 from agent_sci_media.backends import ALL_BACKENDS, list_backends_report
 from agent_sci_media.diagram import list_templates, render_diagram_from_file
 from agent_sci_media.diagram.themes import SKINS
+from agent_sci_media.doctor import render_doctor_text, run_doctor
 from agent_sci_media.enhance import batch_enhance_images, enhance_image
 from agent_sci_media.mcp_server import serve_stdio
 
@@ -47,6 +48,15 @@ def _cmd_backends(args: argparse.Namespace) -> int:
     br = rast["browser"]
     print(f"  Browser CLI: {br['kind'] + ' (' + br['path'] + ')' if br['installed'] else 'not found'}")
     print(f"  CairoSVG: {'OK' if rast['cairosvg']['installed'] else 'not installed'}")
+    return 0
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    report = run_doctor()
+    if args.json:
+        _print_json(report)
+    else:
+        print(render_doctor_text(report))
     return 0
 
 
@@ -200,6 +210,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_back = sub.add_parser("backends", help="Probe available enhancement backends and SVG->PNG rasterizers.")
     p_back.add_argument("--json", action="store_true")
     p_back.set_defaults(func=_cmd_backends)
+
+    p_doc = sub.add_parser(
+        "doctor",
+        help="Diagnose local AI SR engines, weights, PyTorch/CUDA, OpenCV, and SVG->PNG rasterizers with copy-pasteable setup instructions.",
+    )
+    p_doc.add_argument("--json", action="store_true")
+    p_doc.set_defaults(func=_cmd_doctor)
 
     p_enh = sub.add_parser("enhance", help="Enhance/upscale one image with DPI metadata and comparison sheet.")
     p_enh.add_argument("input", help="Input image path.")

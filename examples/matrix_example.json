@@ -12,7 +12,7 @@
   ],
   "rows": [
     {"metric": "Zero extra install", "values": ["full", "full", "partial", "none"]},
-    {"metric": "Texture hallucination", "values": ["none", "none", "none", "full"]},
+    {"metric": "Hallucination-free", "values": ["full", "full", "full", "none"]},
     {"metric": "Chroma halo control", "values": ["partial", "full", "full", "full"]},
     {"metric": "Deterministic math", "values": [true, true, true, false]},
     {"metric": "DPI metadata stamp", "values": ["none", "full", "full", "full"]},
