@@ -31,9 +31,16 @@ def test_cli_full_end_to_end_pipeline(tmp_path: Path) -> None:
     p_tpl = _run_cli("templates", "--json")
     assert p_tpl.returncode == 0
     tdata = json.loads(p_tpl.stdout)
-    assert len(tdata["templates"]) == 8
+    assert len(tdata["templates"]) == 10
     tpl_names = {t["name"] for t in tdata["templates"]}
-    assert {"timing_wave", "hardware_topology", "metric_chart", "roadmap"}.issubset(tpl_names)
+    assert {
+        "timing_wave",
+        "hardware_topology",
+        "metric_chart",
+        "roadmap",
+        "state_machine",
+        "ablation_table",
+    }.issubset(tpl_names)
 
     # 3. Synthetic blurry figure directory -> audit -> enhance -> re-audit
     figs = tmp_path / "figs"

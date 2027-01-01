@@ -19,6 +19,12 @@ from agent_sci_media.diagram import TEMPLATE_CATALOG, list_templates, render_dia
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import render_doctor_text, run_doctor
 from agent_sci_media.enhance import batch_enhance_images, enhance_image
+from agent_sci_media.manuscript import (
+    audit_manuscript,
+    render_manuscript_audit_markdown,
+    replace_docx_figures,
+    write_manuscript_audit_reports,
+)
 from agent_sci_media.mcp_server import serve_stdio
 
 
@@ -156,6 +162,70 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_audit_doc(args: argparse.Namespace) -> int:
+    width_cm = PRINT_WIDTH_PRESETS_CM[args.preset] if args.preset else args.print_width_cm
+    report = audit_manuscript(
+        args.manuscript,
+        target_dpi=args.target_dpi,
+        print_width_cm=width_cm,
+        column_width_cm=args.column_width_cm,
+        max_height_cm=args.max_height_cm,
+        max_aspect_distortion=args.max_distortion,
+        min_photo_laplacian=args.min_photo_laplacian,
+        min_diagram_edge_p95=args.min_diagram_edge_p95,
+    )
+    written = write_manuscript_audit_reports(report, out_json=args.out_json, out_md=args.out_md)
+    if written:
+        report["reports_written"] = written
+
+    if args.json:
+        _print_json(report)
+    else:
+        print(render_manuscript_audit_markdown(report))
+        for k, v in written.items():
+            print(f"Saved {k} report -> {v}", file=sys.stderr)
+
+    if args.strict and report["summary"]["fail"] > 0:
+        return 2
+    return 0
+
+
+def _cmd_replace_doc_figures(args: argparse.Namespace) -> int:
+    replacements: dict[str, str] = {}
+    if args.map_json:
+        from pathlib import Path
+
+        raw_map = json.loads(Path(args.map_json).read_text(encoding="utf-8-sig"))
+        if not isinstance(raw_map, dict):
+            raise ValueError("--map-json must contain a JSON object of {media_name: replacement_path}.")
+        for k, v in raw_map.items():
+            replacements[str(k)] = str(v)
+    for item in args.map or []:
+        if "=" not in item:
+            raise ValueError(f"Invalid --map argument '{item}'. Expected MEDIA_NAME=REPLACEMENT_PATH.")
+        k, v = item.split("=", 1)
+        replacements[k.strip()] = v.strip()
+
+    res = replace_docx_figures(
+        args.source_docx,
+        args.out,
+        replacements=replacements or None,
+        from_dir=args.from_dir,
+        allow_overwrite=args.allow_overwrite,
+    )
+    if args.json:
+        _print_json(res)
+    else:
+        print(f"Copied manuscript safely -> {res['output_path']} (source unchanged: {res['source_unchanged']})")
+        print(f"Replaced {res['replaced_count']} media file(s); {res['unchanged_media_count']} unchanged.")
+        for it in res["replaced_items"]:
+            print(
+                f"  - {it['old_media_path']} -> {it['new_media_path']} "
+                f"({it['old_size_bytes']} B -> {it['new_size_bytes']} B)"
+            )
+    return 0
+
+
 def _cmd_templates(args: argparse.Namespace) -> int:
     data = {
         "templates": list_templates(),
@@ -274,6 +344,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
     p_aud.add_argument("--json", action="store_true")
     p_aud.set_defaults(func=_cmd_audit)
+
+    p_adoc = sub.add_parser(
+        "audit-doc",
+        help="Strictly read-only full-manuscript figure auditor for .docx (word/media + display size) and .tex (\\includegraphics).",
+    )
+    p_adoc.add_argument("manuscript", help="Path to .docx or .tex manuscript (strictly read-only).")
+    p_adoc.add_argument("--target-dpi", type=int, default=300)
+    p_adoc.add_argument("--print-width-cm", type=float, default=15.0)
+    p_adoc.add_argument("--column-width-cm", type=float, help="Optional \\columnwidth override for two-column .tex manuscripts.")
+    p_adoc.add_argument("--preset", choices=list(PRINT_WIDTH_PRESETS_CM.keys()))
+    p_adoc.add_argument("--max-height-cm", type=float, default=22.0)
+    p_adoc.add_argument("--max-distortion", type=float, default=0.05, help="Max aspect ratio distortion ratio before warning (default 0.05 = 5%%).")
+    p_adoc.add_argument("--min-photo-laplacian", type=float, default=80.0)
+    p_adoc.add_argument("--min-diagram-edge-p95", type=float, default=65.0)
+    p_adoc.add_argument("--out-json")
+    p_adoc.add_argument("--out-md")
+    p_adoc.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
+    p_adoc.add_argument("--json", action="store_true")
+    p_adoc.set_defaults(func=_cmd_audit_doc)
+
+    p_rep = sub.add_parser(
+        "replace-doc-figures",
+        help="Safely copy a .docx manuscript to a new --out path and swap specified word/media/* entries without mutating the original.",
+    )
+    p_rep.add_argument("source_docx", help="Original .docx manuscript (never mutated).")
+    p_rep.add_argument("--out", required=True, help="Distinct destination .docx path.")
+    p_rep.add_argument(
+        "--map",
+        action="append",
+        metavar="MEDIA=PATH",
+        help="Swap one media entry (e.g., image1.png=enhanced/image1.png or word/media/image1.jpg=enhanced/image1.png). Repeatable.",
+    )
+    p_rep.add_argument("--map-json", help="JSON file mapping media names to replacement image paths.")
+    p_rep.add_argument("--from-dir", help="Auto-match replacement images by filename or stem from a directory.")
+    p_rep.add_argument("--allow-overwrite", action="store_true", help="Allow overwriting an existing distinct --out file.")
+    p_rep.add_argument("--json", action="store_true")
+    p_rep.set_defaults(func=_cmd_replace_doc_figures)
 
     p_tpl = sub.add_parser("templates", help="List built-in diagram templates and color skins.")
     p_tpl.add_argument("--json", action="store_true")

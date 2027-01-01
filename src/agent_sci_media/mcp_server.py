@@ -21,6 +21,7 @@ from agent_sci_media.diagram import (
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import run_doctor
 from agent_sci_media.enhance import batch_enhance_images, compute_sharpness_metrics, enhance_image
+from agent_sci_media.manuscript import audit_manuscript, write_manuscript_audit_reports
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -60,6 +61,27 @@ TOOLS: list[dict[str, Any]] = [
                 "out_md": {"type": "string"},
             },
             "required": ["directory"],
+        },
+    },
+    {
+        "name": "audit_manuscript",
+        "description": "Strictly read-only full-manuscript figure audit for .docx (parses word/media/* and word/document.xml print extents) and .tex (parses \\includegraphics display dimensions). Flags low effective print DPI, aspect distortion, missing files, blur, and unreferenced media.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "manuscript_path": {"type": "string"},
+                "target_dpi": {"type": "integer", "default": 300},
+                "print_width_cm": {"type": "number", "default": 15.0},
+                "column_width_cm": {"type": "number"},
+                "preset": {"type": "string", "enum": list(PRINT_WIDTH_PRESETS_CM.keys())},
+                "max_height_cm": {"type": "number", "default": 22.0},
+                "max_aspect_distortion": {"type": "number", "default": 0.05},
+                "min_photo_laplacian": {"type": "number", "default": 80.0},
+                "min_diagram_edge_p95": {"type": "number", "default": 65.0},
+                "out_json": {"type": "string"},
+                "out_md": {"type": "string"},
+            },
+            "required": ["manuscript_path"],
         },
     },
     {
@@ -169,6 +191,24 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             min_diagram_edge_p95=float(args.get("min_diagram_edge_p95", 65.0)),
         )
         written = write_audit_reports(report, out_json=args.get("out_json"), out_md=args.get("out_md"))
+        if written:
+            report["reports_written"] = written
+        return report
+
+    if name == "audit_manuscript":
+        preset = args.get("preset")
+        width_cm = PRINT_WIDTH_PRESETS_CM[preset] if preset else float(args.get("print_width_cm", 15.0))
+        report = audit_manuscript(
+            args["manuscript_path"],
+            target_dpi=int(args.get("target_dpi", 300)),
+            print_width_cm=width_cm,
+            column_width_cm=float(args["column_width_cm"]) if args.get("column_width_cm") is not None else None,
+            max_height_cm=float(args.get("max_height_cm", 22.0)),
+            max_aspect_distortion=float(args.get("max_aspect_distortion", 0.05)),
+            min_photo_laplacian=float(args.get("min_photo_laplacian", 80.0)),
+            min_diagram_edge_p95=float(args.get("min_diagram_edge_p95", 65.0)),
+        )
+        written = write_manuscript_audit_reports(report, out_json=args.get("out_json"), out_md=args.get("out_md"))
         if written:
             report["reports_written"] = written
         return report

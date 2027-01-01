@@ -41,8 +41,10 @@ def test_all_example_templates_render_valid_accessible_svg(tmp_path: Path) -> No
         "metric_chart_line_example.json": "metric_chart",
         "roadmap_example.json": "roadmap",
         "roadmap_milestone_example.json": "roadmap",
+        "state_machine_example.json": "state_machine",
+        "ablation_table_example.json": "ablation_table",
     }
-    assert len(list_templates()) == 8
+    assert len(list_templates()) == 10
     for filename, tpl in expected.items():
         spec_path = EXAMPLES_DIR / filename
         out_dir = tmp_path / spec_path.stem
@@ -113,6 +115,8 @@ def test_new_engineering_templates_across_light_dark_and_mono_skins(tmp_path: Pa
         EXAMPLES_DIR / "metric_chart_line_example.json",
         EXAMPLES_DIR / "roadmap_example.json",
         EXAMPLES_DIR / "roadmap_milestone_example.json",
+        EXAMPLES_DIR / "state_machine_example.json",
+        EXAMPLES_DIR / "ablation_table_example.json",
     ]
     for skin_name in ("academic", "mono-print", "dark"):
         for spec_path in specs:
@@ -231,3 +235,82 @@ def test_roadmap_gantt_and_milestone_collision_free(tmp_path: Path) -> None:
     assert res_ms["geometry_check"]["passed"] is True
     assert res_ms["geometry_check"]["overlaps"] == []
     assert res_ms["geometry_check"]["out_of_bounds"] == []
+
+
+def test_state_machine_and_ablation_table_edge_cases(tmp_path: Path) -> None:
+    # CJK state machine with auto-grid, bidirectional pair, self-loop, final state
+    res_fsm = render_diagram(
+        {
+            "template": "state_machine",
+            "title": "协议握手状态机",
+            "states": [
+                {"id": "s0", "label": "空闲", "kind": "initial"},
+                {"id": "s1", "label": "同步中", "entry_action": "send_syn()"},
+                {"id": "s2", "label": "已连接", "focal": True},
+                {"id": "s3", "label": "完成", "kind": "final"},
+            ],
+            "transitions": [
+                {"from": "s0", "to": "s0", "guard": "未触发"},
+                {"from": "s0", "to": "s1", "event": "启动"},
+                {"from": "s1", "to": "s0", "event": "超时", "dashed": True},
+                {"from": "s1", "to": "s2", "event": "ACK"},
+                {"from": "s2", "to": "s3", "event": "结束"},
+                {"from": "s0", "to": "s2", "event": "快速恢复", "role": "link"},
+            ],
+        },
+        tmp_path / "fsm",
+        export_png=False,
+    )
+    assert res_fsm["geometry_check"]["passed"] is True
+    assert res_fsm["geometry_check"]["diagonal_lines"] == 0
+    assert res_fsm["geometry_check"]["font_warnings"] == []
+
+    # Flat-metric ablation table with automatic bold-best, underline 2nd, and delta badge
+    res_abl = render_diagram(
+        {
+            "template": "ablation_table",
+            "title": "Compact Ablation",
+            "metrics": [
+                {"key": "f1", "label": "F1 (%)", "higher_is_better": True, "precision": 1},
+                {"key": "lat", "label": "Latency (ms)", "higher_is_better": False, "precision": 1},
+            ],
+            "rows": [
+                {"name": "Base", "baseline": True, "values": {"f1": 80.0, "lat": 12.5}},
+                {"name": "Variant A", "values": {"f1": 86.5, "lat": 10.2}},
+                {"name": "Ours", "focal": True, "values": {"f1": 92.4, "lat": 8.4}},
+            ],
+        },
+        tmp_path / "abl",
+        export_png=False,
+    )
+    assert res_abl["geometry_check"]["passed"] is True
+    svg_abl = Path(res_abl["svg_path"]).read_text(encoding="utf-8")
+    assert "+12.4" in svg_abl
+    assert "-4.1" in svg_abl
+
+
+def test_docs_gallery_is_zero_cdn_and_embeds_all_10_templates() -> None:
+    docs_html = Path(__file__).resolve().parent.parent / "docs" / "index.html"
+    assert docs_html.is_file(), "docs/index.html gallery must exist"
+    text = docs_html.read_text(encoding="utf-8")
+    lowered = text.lower()
+    assert "fonts.googleapis.com" not in lowered
+    assert "unpkg.com" not in lowered
+    assert "jsdelivr.net" not in lowered
+    assert "<script src=" not in lowered
+    assert "<link rel=\"stylesheet\"" not in lowered
+    for tpl in (
+        "architecture",
+        "flowchart",
+        "layered_stack",
+        "comparison_matrix",
+        "timing_wave",
+        "hardware_topology",
+        "metric_chart",
+        "roadmap",
+        "state_machine",
+        "ablation_table",
+    ):
+        assert f'data-template="{tpl}"' in text
+    assert text.count("<svg ") == 10
+

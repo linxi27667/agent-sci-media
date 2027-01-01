@@ -1,0 +1,95 @@
+{
+  "template": "ablation_table",
+  "slug": "dsp-ablation-table",
+  "title": "Ablation Study of Signal-Conditioning Stages on Synthetic Benchmark",
+  "subtitle": "Mean ± SD across 5 random seeds; bold = best, underline = second-best, badges = delta vs. Baseline",
+  "method_header": "Pipeline Variant",
+  "components": ["Hampel", "EMA", "Top-K", "Cooldown"],
+  "metric_groups": [
+    {
+      "name": "Presence Detection",
+      "metrics": [
+        {"key": "pres_acc", "label": "Acc (%)", "higher_is_better": true, "precision": 1},
+        {"key": "pres_f1", "label": "F1 (%)", "higher_is_better": true, "precision": 1}
+      ]
+    },
+    {
+      "name": "Breathing Rate",
+      "metrics": [
+        {"key": "br_mae", "label": "MAE (BPM)", "higher_is_better": false, "precision": 2}
+      ]
+    },
+    {
+      "name": "Fall Detection",
+      "metrics": [
+        {"key": "fall_f1", "label": "F1 (%)", "higher_is_better": true, "precision": 1},
+        {"key": "far", "label": "FAR (/hr)", "higher_is_better": false, "precision": 2}
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "group": "Baselines",
+      "name": "Raw Amplitude Threshold",
+      "baseline": true,
+      "components": [false, false, false, false],
+      "values": {
+        "pres_acc": {"value": 81.4, "std": 1.2},
+        "pres_f1": {"value": 80.1, "std": 1.4},
+        "br_mae": {"value": 3.45, "std": 0.42},
+        "fall_f1": {"value": 64.2, "std": 3.1},
+        "far": {"value": 4.80, "std": 0.65}
+      }
+    },
+    {
+      "group": "Ablation Variants",
+      "name": "+ Hampel Outlier Filter",
+      "components": [true, false, false, false],
+      "values": {
+        "pres_acc": {"value": 86.2, "std": 0.9},
+        "pres_f1": {"value": 85.7, "std": 1.0},
+        "br_mae": {"value": 2.68, "std": 0.31},
+        "fall_f1": {"value": 74.5, "std": 2.2},
+        "far": {"value": 2.40, "std": 0.40}
+      }
+    },
+    {
+      "group": "Ablation Variants",
+      "name": "+ EMA Background Removal",
+      "components": [true, true, false, false],
+      "values": {
+        "pres_acc": {"value": 91.5, "std": 0.7},
+        "pres_f1": {"value": 91.1, "std": 0.8},
+        "br_mae": {"value": 1.72, "std": 0.24},
+        "fall_f1": {"value": 83.6, "std": 1.8},
+        "far": {"value": 1.15, "std": 0.28}
+      }
+    },
+    {
+      "group": "Ablation Variants",
+      "name": "+ Top-K Subcarrier Selection",
+      "components": [true, true, true, false],
+      "values": {
+        "pres_acc": {"value": 94.8, "std": 0.5},
+        "pres_f1": {"value": 94.5, "std": 0.6},
+        "br_mae": {"value": 0.94, "std": 0.16},
+        "fall_f1": {"value": 89.2, "std": 1.4},
+        "far": {"value": 0.65, "std": 0.19}
+      }
+    },
+    {
+      "group": "Full System",
+      "name": "Full Pipeline (Ours)",
+      "focal": true,
+      "components": [true, true, true, true],
+      "values": {
+        "pres_acc": {"value": 96.4, "std": 0.4},
+        "pres_f1": {"value": 96.2, "std": 0.4},
+        "br_mae": {"value": 0.78, "std": 0.12},
+        "fall_f1": {"value": 95.8, "std": 0.9},
+        "far": {"value": 0.12, "std": 0.05}
+      }
+    }
+  ],
+  "footnote": "Simulated evaluation for illustration only (non-clinical). Bold = best per column, underline = second-best, badges = delta vs. Raw Amplitude Threshold."
+}

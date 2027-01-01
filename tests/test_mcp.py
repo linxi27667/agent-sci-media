@@ -29,13 +29,14 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "list_backends",
         "get_image_metrics",
         "audit_images",
+        "audit_manuscript",
         "enhance_image",
         "batch_enhance_images",
         "list_diagram_templates",
         "render_diagram",
     }.issubset(tool_names)
 
-    # Verify MCP schema enumerates all 8 diagram templates
+    # Verify MCP schema enumerates all 10 diagram templates
     render_tool = next(t for t in listed["result"]["tools"] if t["name"] == "render_diagram")
     tpl_enum = set(render_tool["inputSchema"]["properties"]["template"]["enum"])
     assert tpl_enum == {
@@ -47,6 +48,8 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "hardware_topology",
         "metric_chart",
         "roadmap",
+        "state_machine",
+        "ablation_table",
     }
 
     r_tpl = handle_jsonrpc_message(
@@ -54,7 +57,7 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     )
     assert r_tpl is not None and r_tpl["result"]["isError"] is False
     t_payload = json.loads(r_tpl["result"]["content"][0]["text"])
-    assert len(t_payload["templates"]) == 8
+    assert len(t_payload["templates"]) == 10
 
     # Call doctor
     rdoc = handle_jsonrpc_message(
@@ -168,6 +171,25 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     d2_payload = json.loads(rd2["result"]["content"][0]["text"])
     assert Path(d2_payload["svg_path"]).is_file()
     assert d2_payload["geometry_check"]["passed"] is True
+
+    # Call audit_manuscript on a .tex file via MCP
+    tex_file = tmp_path / "paper.tex"
+    tex_file.write_text(
+        "\\includegraphics[width=10cm]{figs/sample.png}\n\\includegraphics[width=8cm]{missing.png}\n",
+        encoding="utf-8",
+    )
+    r_man = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/call",
+            "params": {"name": "audit_manuscript", "arguments": {"manuscript_path": str(tex_file)}},
+        }
+    )
+    assert r_man is not None and r_man["result"]["isError"] is False
+    man_payload = json.loads(r_man["result"]["content"][0]["text"])
+    assert man_payload["manuscript_type"] == "tex"
+    assert man_payload["summary"]["missing"] == 1
 
 
 def test_mcp_stdio_roundtrip() -> None:

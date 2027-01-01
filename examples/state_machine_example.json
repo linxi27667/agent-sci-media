@@ -1,0 +1,67 @@
+{
+  "template": "state_machine",
+  "slug": "edge-sensing-fsm",
+  "title": "Edge Presence & Fall-Alert Finite State Machine",
+  "subtitle": "Guarded transitions with adaptive calibration, post-fall stillness confirmation, and fault recovery",
+  "initial": "idle",
+  "states": [
+    {
+      "id": "idle",
+      "label": "IDLE / EMPTY",
+      "entry_action": "reset_vitals()",
+      "kind": "initial",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "present",
+      "label": "PRESENT",
+      "entry_action": "enable_vital_dsp()",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "walking",
+      "label": "WALKING",
+      "subtitle": "High motion energy",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "fall_cand",
+      "label": "FALL CANDIDATE",
+      "entry_action": "start_hold_timer()",
+      "focal": true,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "stillness",
+      "label": "POST-FALL STILLNESS",
+      "entry_action": "emit_critical_alert()",
+      "kind": "error",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "resolved",
+      "label": "ACK / RESOLVED",
+      "subtitle": "Voice or motion clear",
+      "kind": "final",
+      "row": 1,
+      "col": 2
+    }
+  ],
+  "transitions": [
+    {"from": "idle", "to": "idle", "event": "calib", "guard": "N < 100"},
+    {"from": "idle", "to": "present", "event": "score > T_hi", "action": "log_enter()"},
+    {"from": "present", "to": "idle", "event": "score < T_lo", "guard": "k >= 5", "dashed": true},
+    {"from": "present", "to": "walking", "event": "E >= 0.14"},
+    {"from": "walking", "to": "present", "guard": "hold expired"},
+    {"from": "walking", "to": "fall_cand", "event": "a_phase > 0.85", "guard": "3 frames", "role": "accent"},
+    {"from": "fall_cand", "to": "stillness", "guard": "E <= 0.08 & t >= 2s", "role": "accent"},
+    {"from": "fall_cand", "to": "present", "guard": "t >= 6s", "role": "link", "dashed": true},
+    {"from": "stillness", "to": "resolved", "event": "ack / recover", "role": "link"}
+  ],
+  "footnote": "Standard UML/IEEE guard notation: event [guard] / action. Dashed arcs indicate timeout or recovery paths."
+}
