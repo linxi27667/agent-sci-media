@@ -1,0 +1,78 @@
+{
+  "template": "hardware_block_diagram",
+  "slug": "stm32-edge-node-blocks",
+  "title": "Industrial Edge Controller Hardware Block Diagram",
+  "subtitle": "Cortex-M4 MCU core with isolated 24V power tree, NOR/FRAM storage, and fieldbus interfaces",
+  "core": {
+    "name": "ARM Cortex-M4 MCU",
+    "subtitle": "168 MHz · 1 MB Flash · 192 KB SRAM",
+    "tag": "3.3V CORE",
+    "focal": true
+  },
+  "top_blocks": [
+    {
+      "name": "24V Surge + Buck",
+      "subtitle": "TVS + 24V->5V DC-DC",
+      "voltage": "24V -> 5V",
+      "kind": "power",
+      "bus": "5V_SYS"
+    },
+    {
+      "name": "Low-Noise LDO",
+      "subtitle": "3.3V Digital + VDDA",
+      "voltage": "3.3V / 500mA",
+      "kind": "power",
+      "bus": "3V3 / VDDA"
+    },
+    {
+      "name": "SWD + RTT Debug",
+      "subtitle": "10-Pin Cortex Header",
+      "voltage": "3.3V",
+      "kind": "interface",
+      "bus": "SWDIO / SWCLK"
+    }
+  ],
+  "left_blocks": [
+    {
+      "name": "16-Bit ADC Front-End",
+      "subtitle": "4x Differential Shunt",
+      "kind": "sensor",
+      "bus": "SPI1 20MHz"
+    },
+    {
+      "name": "IMU + Temp Sensor",
+      "subtitle": "6-Axis MEMS + NTC",
+      "kind": "sensor",
+      "bus": "I2C1 400kHz"
+    }
+  ],
+  "right_blocks": [
+    {
+      "name": "QSPI NOR + FRAM",
+      "subtitle": "16 MB Log + 64 KB Config",
+      "kind": "memory",
+      "bus": "QSPI 40MHz"
+    },
+    {
+      "name": "Isolated CAN-FD / RS485",
+      "subtitle": "2.5 kVrms Galv. Isolation",
+      "kind": "interface",
+      "bus": "CAN1 / USART2"
+    }
+  ],
+  "bottom_blocks": [
+    {
+      "name": "10/100 Ethernet PHY",
+      "subtitle": "RMII + Magnetics",
+      "kind": "interface",
+      "bus": "RMII 50MHz"
+    },
+    {
+      "name": "4G LTE Cat.1 Modem",
+      "subtitle": "AT + MQTT Telemetry",
+      "kind": "interface",
+      "bus": "UART3 + SIM"
+    }
+  ],
+  "footnote": "All fieldbus ports sit behind galvanic isolation barriers; analog VDDA rail uses ferrite bead filtering."
+}

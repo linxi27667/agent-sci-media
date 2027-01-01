@@ -1,0 +1,19 @@
+{
+  "template": "confusion_matrix",
+  "slug": "fault-diagnosis-confusion-matrix",
+  "title": "4-Class Motor Bearing Fault Classification Confusion Matrix",
+  "subtitle": "Row-normalized recall percentages with raw counts (N = 400 test windows) and per-class F1",
+  "labels": ["Normal", "Inner Race", "Outer Race", "Ball Fault"],
+  "matrix": [
+    [97, 1, 2, 0],
+    [2, 93, 3, 2],
+    [1, 4, 92, 3],
+    [0, 2, 3, 95]
+  ],
+  "normalize": true,
+  "show_metrics": true,
+  "colormap": "teal",
+  "x_label": "Predicted Fault Class",
+  "y_label": "Ground-Truth Fault Class",
+  "footnote": "Diagonal frames mark true positives; all cell ink colors meet WCAG AA contrast against ramp shading."
+}

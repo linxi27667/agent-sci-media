@@ -1,0 +1,24 @@
+{
+  "template": "protocol_sequence",
+  "slug": "mqtt-ota-handshake-seq",
+  "title": "Cellular Modem TLS & OTA Firmware Handshake Sequence",
+  "subtitle": "End-to-end command pairing, URC notification, and CRC-verified chunk transfer",
+  "participants": [
+    { "id": "mcu", "name": "Edge MCU", "subtitle": "RTOS Task", "focal": true },
+    { "id": "modem", "name": "LTE Modem", "subtitle": "AT / UART" },
+    { "id": "broker", "name": "Cloud Broker", "subtitle": "TLS 1.2 / MQTT" }
+  ],
+  "phases": [
+    { "kind": "PHASE 1", "label": "Network Attach & Session Setup", "from_step": 1, "to_step": 3 },
+    { "kind": "LOOP", "label": "Signed Firmware Chunk Transfer", "from_step": 4, "to_step": 6 }
+  ],
+  "messages": [
+    { "from": "mcu", "to": "modem", "label": "AT+QMTOPEN=0,broker,8883", "latency": "t = 0 ms" },
+    { "from": "modem", "to": "broker", "label": "TLS ClientHello / Cert Verify", "role": "link", "latency": "180 ms" },
+    { "from": "modem", "to": "mcu", "label": "+QMTOPEN: 0,0 (OK)", "kind": "response", "latency": "215 ms" },
+    { "from": "broker", "to": "modem", "label": "PUBLISH ota/chunk[k]", "role": "link", "latency": "45 ms" },
+    { "from": "modem", "to": "mcu", "label": "+QMTRECV: chunk[k] + CRC32", "kind": "response", "latency": "12 ms" },
+    { "from": "mcu", "to": "mcu", "label": "Verify SHA-256 & Write Bank B", "role": "accent", "latency": "8.4 ms" }
+  ],
+  "footnote": "Latencies measured over RTT timestamp capture at 115200 baud UART."
+}

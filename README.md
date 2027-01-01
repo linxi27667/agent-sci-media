@@ -18,15 +18,17 @@ AI-native scientific figure toolkit built for theses, papers, and technical repo
 3. **Multi-Backend Super-Resolution & Deblurring (`enhance` / `batch-enhance`)**:
    Routes automatically across `realesrgan-ncnn-vulkan` → local PyTorch `Real-ESRGAN` → OpenCV classical fallback → always-available Pillow/NumPy classical fallback (luminance-only Richardson-Lucy Gaussian deconvolution + Lanczos resampling + gentle unsharp mask).
    **Strict honesty contract**: every CLI, manifest, contact sheet, and MCP response reports `backend_used`, `is_ai_super_resolution`, and `fallback_reason`. Classical fallbacks never masquerade as neural AI super-resolution.
-4. **Publication-Grade Vector Diagram Generator (`diagram` — 10 Templates)**:
-   Generates self-contained offline-ready `.html`, accessible XML-valid standalone `.svg`, and 300/600 DPI `.png` (via auto-detected Playwright, Edge/Chrome headless, or CairoSVG) from compact JSON/YAML specs. Built-in templates (10):
+4. **Publication-Grade Vector Diagram Generator (`diagram` — 14 Templates)**:
+   Generates self-contained offline-ready `.html`, accessible XML-valid standalone `.svg`, and 300/600 DPI `.png` (via auto-detected Playwright, Edge/Chrome headless, or CairoSVG) from compact JSON/YAML specs. Built-in templates (14):
    - **Systems & Workflows (4)**: `architecture`, `flowchart`, `layered_stack`, `comparison_matrix`
-   - **Engineering & Hardware (4)**: `timing_wave`, `hardware_topology`, `metric_chart`, `roadmap`
-   - **Academic & Statistical (2)**: `state_machine`, `ablation_table`
-5. **Isolated `.docx` Figure Replacer (`replace-doc-figures`) & Environment Doctor (`doctor`)**:
+   - **Engineering & Hardware (6)**: `timing_wave`, `hardware_topology`, `hardware_block_diagram`, `protocol_sequence`, `metric_chart`, `roadmap`
+   - **Academic & Statistical (4)**: `state_machine`, `ablation_table`, `confusion_matrix`, `ablation_bars`
+5. **Journal & Thesis Figure Compliance Preflight (`preflight` / `preflight_figures`)**:
+   Strictly read-only directory preflight across `PNG`, `JPG`, `SVG`, and `PDF` assets against 4 built-in presets (`ieee_trans`, `nature_single_double`, `springer_lncs`, `cn_thesis_bachelor`): verifies physical width (mm), effective DPI (>=300), color mode/alpha, colorblind red-green conflict approximation, excessive blank margins, and anisotropic DPI distortion, outputting a Zero-CDN offline HTML reviewer checklist.
+6. **Isolated `.docx` Figure Replacer (`replace-doc-figures`) & Environment Doctor (`doctor`)**:
    Safely copies `.docx` to a distinct `--out` path and swaps `word/media/*` entries (syncing `.rels` and `[Content_Types].xml`) while proving via SHA-256 that the original manuscript is never mutated.
-6. **Stdio MCP Server (`agent-sci-media mcp` — 10 Tools)**:
-   Zero-SDK JSON-RPC 2.0 MCP server exposing `doctor`, `list_backends`, `get_image_metrics`, `audit_images`, `audit_manuscript`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, `render_diagram`, and `render_csv_plot`.
+7. **Stdio MCP Server (`agent-sci-media mcp` — 11 Tools)**:
+   Zero-SDK JSON-RPC 2.0 MCP server exposing `doctor`, `list_backends`, `get_image_metrics`, `audit_images`, `audit_manuscript`, `preflight_figures`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, `render_diagram`, and `render_csv_plot`.
 
 ## Quick Start (`uv`)
 
@@ -38,6 +40,9 @@ uv run agent-sci-media doctor
 
 # 2. Audit a standalone figure directory with cross-figure consistency + interactive HTML triage report
 uv run agent-sci-media audit path/to/figs --preset a4-body --target-dpi 300 --out-md audit.md --out-json audit.json --out-html audit_triage.html
+
+# 2b. Run journal/thesis compliance preflight across PNG/JPG/SVG/PDF with Zero-CDN HTML checklist
+uv run agent-sci-media preflight path/to/figs --preset ieee_trans --out-html preflight_checklist.html --out-json preflight.json
 
 # 3. Audit an entire .docx or .tex manuscript (effective print DPI, consistency score, embedded thumbnail HTML report)
 uv run agent-sci-media audit-doc path/to/manuscript.docx --target-dpi 300 --out-md doc_audit.md --out-html doc_triage.html

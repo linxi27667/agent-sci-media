@@ -33,6 +33,10 @@ GALLERY_ITEMS: list[tuple[str, str, str, str]] = [
     ("roadmap", "roadmap_example.json", "engineering", "Phase-grouped Gantt progress bars, checkpoint line & milestone track"),
     ("state_machine", "state_machine_example.json", "academic", "Initial/final/fault states, entry compartments, self-loops & guarded transitions"),
     ("ablation_table", "ablation_table_example.json", "academic", "Booktabs/IEEE statistical table with cmidrules, bold best, underline 2nd & delta badges"),
+    ("hardware_block_diagram", "hardware_block_diagram_example.json", "engineering", "Central MCU/SoC core surrounded by power, memory & isolated fieldbus banks"),
+    ("protocol_sequence", "protocol_sequence_example.json", "engineering", "Participant lifelines, activation bars, numbered sync/async/self arrows & phase bands"),
+    ("confusion_matrix", "confusion_matrix_example.json", "academic", "Standalone N×N confusion matrix with perceptual ramp, WCAG auto-ink & F1 strip"),
+    ("ablation_bars", "ablation_bars_example.json", "academic", "Ablation study bar chart with baseline rule, ±std whiskers & signed delta badges"),
 ]
 
 PLOT_CSV_GALLERY_ITEMS: list[dict[str, object]] = [
@@ -466,21 +470,21 @@ def build_gallery_html(skin_name: str = "academic") -> str:
         zero third-party fonts, WCAG ≥ 4.5:1 contrast, 4 px structural grid, and 300/600 DPI PNG export ready for IEEE, Nature, and thesis manuscripts.
       </p>
       <div class="stats-row">
-        <div class="stat"><strong>10</strong> Vector Templates</div>
+        <div class="stat"><strong>14</strong> Vector Templates</div>
         <div class="stat"><strong>4</strong> CSV Plot Compilers (v0.4)</div>
-        <div class="stat"><strong>10</strong> Stdio MCP Tools</div>
-        <div class="stat"><strong>.docx / .tex</strong> Consistency + HTML Audit</div>
+        <div class="stat"><strong>4</strong> Journal Preflight Presets</div>
+        <div class="stat"><strong>11</strong> Stdio MCP Tools</div>
         <div class="stat"><strong>Zero-CDN</strong> Offline Safe</div>
       </div>
     </header>
 
     <div class="toolbar">
       <div class="filters" role="tablist" aria-label="Filter templates by category">
-        <button class="filter-btn active" data-filter="all" type="button">All (14)</button>
+        <button class="filter-btn active" data-filter="all" type="button">All (18)</button>
         <button class="filter-btn" data-filter="plots" type="button">Data Plots · plot-csv (4)</button>
         <button class="filter-btn" data-filter="systems" type="button">Systems &amp; Workflows (4)</button>
-        <button class="filter-btn" data-filter="engineering" type="button">Engineering (4)</button>
-        <button class="filter-btn" data-filter="academic" type="button">Academic &amp; Stats (2)</button>
+        <button class="filter-btn" data-filter="engineering" type="button">Engineering (6)</button>
+        <button class="filter-btn" data-filter="academic" type="button">Academic &amp; Stats (4)</button>
       </div>
       <div class="repo-links">
         <a href="https://github.com/linxi27667/agent-sci-media">GitHub Repository</a>

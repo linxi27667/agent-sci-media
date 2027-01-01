@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from agent_sci_media.mcp_server import handle_jsonrpc_message
+from agent_sci_media.mcp_server import handle_jsonrpc_message, schema_size_bytes
 
 
 def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
@@ -35,10 +35,13 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "list_diagram_templates",
         "render_diagram",
         "render_csv_plot",
+        "preflight_figures",
     }.issubset(tool_names)
-    assert len(listed["result"]["tools"]) == 10
+    assert len(listed["result"]["tools"]) == 11
+    # Keep MCP tools/list JSON schema compact
+    assert 2000 < schema_size_bytes() < 12_000
 
-    # Verify MCP schema enumerates all 10 diagram templates
+    # Verify MCP schema enumerates all 14 diagram templates
     render_tool = next(t for t in listed["result"]["tools"] if t["name"] == "render_diagram")
     tpl_enum = set(render_tool["inputSchema"]["properties"]["template"]["enum"])
     assert tpl_enum == {
@@ -52,6 +55,10 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "roadmap",
         "state_machine",
         "ablation_table",
+        "hardware_block_diagram",
+        "protocol_sequence",
+        "confusion_matrix",
+        "ablation_bars",
     }
 
     r_tpl = handle_jsonrpc_message(
@@ -59,7 +66,7 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     )
     assert r_tpl is not None and r_tpl["result"]["isError"] is False
     t_payload = json.loads(r_tpl["result"]["content"][0]["text"])
-    assert len(t_payload["templates"]) == 10
+    assert len(t_payload["templates"]) == 14
 
     # Call doctor
     rdoc = handle_jsonrpc_message(

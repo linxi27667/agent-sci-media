@@ -19,6 +19,10 @@ from agent_sci_media.diagram.engineering_templates import (
     ENGINEERING_TEMPLATE_CATALOG,
     render_engineering_template,
 )
+from agent_sci_media.diagram.research_templates import (
+    RESEARCH_TEMPLATE_CATALOG,
+    render_research_template,
+)
 from agent_sci_media.diagram.svg_primitives import (
     Rect,
     build_accessible_svg,
@@ -70,6 +74,7 @@ TEMPLATE_CATALOG: dict[str, dict[str, Any]] = {
     },
     **ENGINEERING_TEMPLATE_CATALOG,
     **ACADEMIC_TEMPLATE_CATALOG,
+    **RESEARCH_TEMPLATE_CATALOG,
 }
 
 
@@ -981,6 +986,8 @@ def render_template_svg(template_name: str, spec: dict[str, Any], skin: Skin) ->
         return render_engineering_template(t, spec, skin)
     if t in ACADEMIC_TEMPLATE_CATALOG:
         return render_academic_template(t, spec, skin)
+    if t in RESEARCH_TEMPLATE_CATALOG:
+        return render_research_template(t, spec, skin)
     raise ValueError(
         f"Unknown template '{template_name}'. Available: {', '.join(sorted(TEMPLATE_CATALOG))}"
     )

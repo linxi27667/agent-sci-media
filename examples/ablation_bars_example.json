@@ -1,0 +1,20 @@
+{
+  "template": "ablation_bars",
+  "slug": "ablation-study-bars",
+  "title": "Component Ablation Study on Anomaly Detection Benchmark",
+  "subtitle": "Progressive feature modules over baseline CNN (mean ± 1σ across 5 seeds)",
+  "metric_label": "Macro-F1 Score (%)",
+  "unit": "%",
+  "higher_is_better": true,
+  "precision": 1,
+  "axis_min": 0,
+  "axis_max": 100,
+  "variants": [
+    { "name": "Baseline 1D-CNN", "value": 81.4, "err": 1.2, "baseline": true },
+    { "name": "+ Spectral FFT Branch", "value": 86.2, "err": 0.9 },
+    { "name": "+ Multi-Scale Attention", "value": 89.7, "err": 0.7 },
+    { "name": "+ Physics-Guided Loss", "value": 92.1, "err": 0.6 },
+    { "name": "Full Proposed Model", "value": 94.8, "err": 0.5, "focal": true }
+  ],
+  "footnote": "Signed delta badges show absolute Macro-F1 gain relative to Baseline 1D-CNN (81.4%)."
+}

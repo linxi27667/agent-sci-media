@@ -43,8 +43,12 @@ def test_all_example_templates_render_valid_accessible_svg(tmp_path: Path) -> No
         "roadmap_milestone_example.json": "roadmap",
         "state_machine_example.json": "state_machine",
         "ablation_table_example.json": "ablation_table",
+        "hardware_block_diagram_example.json": "hardware_block_diagram",
+        "protocol_sequence_example.json": "protocol_sequence",
+        "confusion_matrix_example.json": "confusion_matrix",
+        "ablation_bars_example.json": "ablation_bars",
     }
-    assert len(list_templates()) == 10
+    assert len(list_templates()) == 14
     for filename, tpl in expected.items():
         spec_path = EXAMPLES_DIR / filename
         out_dir = tmp_path / spec_path.stem
@@ -117,6 +121,10 @@ def test_new_engineering_templates_across_light_dark_and_mono_skins(tmp_path: Pa
         EXAMPLES_DIR / "roadmap_milestone_example.json",
         EXAMPLES_DIR / "state_machine_example.json",
         EXAMPLES_DIR / "ablation_table_example.json",
+        EXAMPLES_DIR / "hardware_block_diagram_example.json",
+        EXAMPLES_DIR / "protocol_sequence_example.json",
+        EXAMPLES_DIR / "confusion_matrix_example.json",
+        EXAMPLES_DIR / "ablation_bars_example.json",
     ]
     for skin_name in ("academic", "mono-print", "dark"):
         for spec_path in specs:
@@ -310,11 +318,15 @@ def test_docs_gallery_is_zero_cdn_and_embeds_all_10_templates() -> None:
         "roadmap",
         "state_machine",
         "ablation_table",
+        "hardware_block_diagram",
+        "protocol_sequence",
+        "confusion_matrix",
+        "ablation_bars",
         "plot-csv-line",
         "plot-csv-bar",
         "plot-csv-scatter",
         "plot-csv-heatmap",
     ):
         assert f'data-template="{tpl}"' in text
-    assert text.count("<svg ") == 14
+    assert text.count("<svg ") == 18
 

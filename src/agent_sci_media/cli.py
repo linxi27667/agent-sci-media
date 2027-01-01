@@ -19,6 +19,13 @@ from agent_sci_media.diagram import TEMPLATE_CATALOG, list_templates, render_dia
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import render_doctor_text, run_doctor
 from agent_sci_media.enhance import batch_enhance_images, enhance_image
+from agent_sci_media.journal_preflight import (
+    JOURNAL_PREFLIGHT_PRESETS,
+    list_preflight_presets,
+    preflight_directory,
+    render_preflight_markdown,
+    write_preflight_reports,
+)
 from agent_sci_media.manuscript import (
     audit_manuscript,
     render_manuscript_audit_markdown,
@@ -169,6 +176,50 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    if args.list_presets:
+        presets = list_preflight_presets()
+        if args.json:
+            _print_json({"presets": presets})
+        else:
+            print("Journal & Thesis Preflight Presets:")
+            for p in presets:
+                print(
+                    f"  - {p['name']:22} {p['title']} "
+                    f"({p['single_col_mm']}/{p['double_col_mm']} mm, >={p['min_dpi']} DPI)"
+                )
+        return 0
+    if not args.directory:
+        raise ValueError("Provide a target directory to audit, or pass --list-presets.")
+
+    report = preflight_directory(
+        args.directory,
+        preset=args.preset,
+        column=args.column,
+        recursive=not args.no_recursive,
+    )
+    written = write_preflight_reports(
+        report,
+        out_json=args.out_json,
+        out_md=args.out_md,
+        out_html=args.out_html,
+        title=args.title,
+    )
+    if written:
+        report["reports_written"] = written
+
+    if args.json:
+        _print_json(report)
+    else:
+        print(render_preflight_markdown(report))
+        for k, v in written.items():
+            print(f"Saved {k} preflight report -> {v}", file=sys.stderr)
+
+    if args.strict and report["summary"]["fail"] > 0:
+        return 2
+    return 0
+
+
 def _cmd_audit_doc(args: argparse.Namespace) -> int:
     width_cm = PRINT_WIDTH_PRESETS_CM[args.preset] if args.preset else args.print_width_cm
     report = audit_manuscript(
@@ -191,6 +242,50 @@ def _cmd_audit_doc(args: argparse.Namespace) -> int:
         print(render_manuscript_audit_markdown(report))
         for k, v in written.items():
             print(f"Saved {k} report -> {v}", file=sys.stderr)
+
+    if args.strict and report["summary"]["fail"] > 0:
+        return 2
+    return 0
+
+
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    if args.list_presets:
+        presets = list_preflight_presets()
+        if args.json:
+            _print_json({"presets": presets})
+        else:
+            print("Journal & Thesis Preflight Presets:")
+            for p in presets:
+                print(
+                    f"  - {p['name']:22} {p['title']} "
+                    f"({p['single_col_mm']}/{p['double_col_mm']} mm, >={p['min_dpi']} DPI)"
+                )
+        return 0
+    if not args.directory:
+        raise ValueError("Provide a target directory to audit, or pass --list-presets.")
+
+    report = preflight_directory(
+        args.directory,
+        preset=args.preset,
+        column=args.column,
+        recursive=not args.no_recursive,
+    )
+    written = write_preflight_reports(
+        report,
+        out_json=args.out_json,
+        out_md=args.out_md,
+        out_html=args.out_html,
+        title=args.title,
+    )
+    if written:
+        report["reports_written"] = written
+
+    if args.json:
+        _print_json(report)
+    else:
+        print(render_preflight_markdown(report))
+        for k, v in written.items():
+            print(f"Saved {k} preflight report -> {v}", file=sys.stderr)
 
     if args.strict and report["summary"]["fail"] > 0:
         return 2
@@ -403,6 +498,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
     p_aud.add_argument("--json", action="store_true")
     p_aud.set_defaults(func=_cmd_audit)
+
+    p_pre = sub.add_parser(
+        "preflight",
+        help="Journal/thesis figure compliance preflight for PNG/JPG/SVG/PDF (IEEE, Nature, Springer LNCS, CN Thesis).",
+    )
+    p_pre.add_argument("directory", nargs="?", help="Directory to audit (strictly read-only).")
+    p_pre.add_argument(
+        "--preset",
+        default="ieee_trans",
+        choices=list(JOURNAL_PREFLIGHT_PRESETS.keys()),
+        help="Publication preset (default: ieee_trans).",
+    )
+    p_pre.add_argument("--column", default="auto", choices=["auto", "single", "double"])
+    p_pre.add_argument("--no-recursive", action="store_true")
+    p_pre.add_argument("--list-presets", action="store_true", help="List built-in journal/thesis presets and exit.")
+    p_pre.add_argument("--out-json", help="Write preflight JSON report outside the audited directory.")
+    p_pre.add_argument("--out-md", help="Write preflight Markdown checklist outside the audited directory.")
+    p_pre.add_argument("--out-html", help="Write Zero-CDN offline HTML reviewer checklist outside the audited directory.")
+    p_pre.add_argument("--title", help="Optional title override for HTML preflight report.")
+    p_pre.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails compliance.")
+    p_pre.add_argument("--json", action="store_true")
+    p_pre.set_defaults(func=_cmd_preflight)
 
     p_adoc = sub.add_parser(
         "audit-doc",

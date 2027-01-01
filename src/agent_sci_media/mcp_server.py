@@ -21,6 +21,11 @@ from agent_sci_media.diagram import (
 from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import run_doctor
 from agent_sci_media.enhance import batch_enhance_images, compute_sharpness_metrics, enhance_image
+from agent_sci_media.journal_preflight import (
+    JOURNAL_PREFLIGHT_PRESETS,
+    preflight_directory,
+    write_preflight_reports,
+)
 from agent_sci_media.manuscript import audit_manuscript, write_manuscript_audit_reports
 from agent_sci_media.plot_csv import (
     SUPPORTED_COLORMAPS,
@@ -202,7 +207,29 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["out_dir"],
         },
     },
+    {
+        "name": "preflight_figures",
+        "description": "Read-only journal/thesis figure compliance preflight for PNG/JPG/SVG/PDF (physical mm, >=300 DPI, color mode, colorblind conflict, margins) with Zero-CDN HTML report.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "directory": {"type": "string"},
+                "preset": {"type": "string", "enum": list(JOURNAL_PREFLIGHT_PRESETS.keys()), "default": "ieee_trans"},
+                "column": {"type": "string", "enum": ["auto", "single", "double"], "default": "auto"},
+                "recursive": {"type": "boolean", "default": True},
+                "out_json": {"type": "string"},
+                "out_md": {"type": "string"},
+                "out_html": {"type": "string"},
+            },
+            "required": ["directory"],
+        },
+    },
 ]
+
+
+def schema_size_bytes() -> int:
+    """Return serialized UTF-8 byte length of MCP tools/list schema."""
+    return len(json.dumps({"tools": TOOLS}, ensure_ascii=False).encode("utf-8"))
 
 
 def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -360,6 +387,23 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             dpi=int(args.get("dpi", 300)),
             export_png=bool(args.get("export_png", True)),
         )
+
+    if name == "preflight_figures":
+        report = preflight_directory(
+            args["directory"],
+            preset=str(args.get("preset", "ieee_trans")),
+            column=str(args.get("column", "auto")),
+            recursive=bool(args.get("recursive", True)),
+        )
+        written = write_preflight_reports(
+            report,
+            out_json=args.get("out_json"),
+            out_md=args.get("out_md"),
+            out_html=args.get("out_html"),
+        )
+        if written:
+            report["reports_written"] = written
+        return report
 
     raise ValueError(f"Unknown MCP tool: {name}")
 
