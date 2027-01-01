@@ -22,6 +22,13 @@ from agent_sci_media.diagram.themes import SKINS
 from agent_sci_media.doctor import run_doctor
 from agent_sci_media.enhance import batch_enhance_images, compute_sharpness_metrics, enhance_image
 from agent_sci_media.manuscript import audit_manuscript, write_manuscript_audit_reports
+from agent_sci_media.plot_csv import (
+    SUPPORTED_COLORMAPS,
+    SUPPORTED_PALETTES,
+    SUPPORTED_PARETO_MODES,
+    SUPPORTED_PLOT_KINDS,
+    render_csv_plot,
+)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -45,7 +52,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "audit_images",
-        "description": "Strictly read-only scan of a paper/thesis figure directory. Flags missing/low DPI metadata, low effective DPI for a print width, blur/softness, extreme aspect ratios, and lossy diagram JPEGs. Optionally writes JSON/Markdown reports outside the scanned directory.",
+        "description": "Strictly read-only scan of a paper/thesis figure directory with cross-figure consistency diagnostics and colorblind-contrast checks. Optionally writes JSON, Markdown, and interactive zero-CDN HTML triage reports outside the scanned directory.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -59,13 +66,14 @@ TOOLS: list[dict[str, Any]] = [
                 "min_diagram_edge_p95": {"type": "number", "default": 65.0},
                 "out_json": {"type": "string"},
                 "out_md": {"type": "string"},
+                "out_html": {"type": "string"},
             },
             "required": ["directory"],
         },
     },
     {
         "name": "audit_manuscript",
-        "description": "Strictly read-only full-manuscript figure audit for .docx (parses word/media/* and word/document.xml print extents) and .tex (parses \\includegraphics display dimensions). Flags low effective print DPI, aspect distortion, missing files, blur, and unreferenced media.",
+        "description": "Strictly read-only full-manuscript figure audit for .docx and .tex with cross-figure consistency diagnostics, colorblind-contrast checks, and optional interactive zero-CDN HTML report with embedded thumbnails.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -80,6 +88,7 @@ TOOLS: list[dict[str, Any]] = [
                 "min_diagram_edge_p95": {"type": "number", "default": 65.0},
                 "out_json": {"type": "string"},
                 "out_md": {"type": "string"},
+                "out_html": {"type": "string"},
             },
             "required": ["manuscript_path"],
         },
@@ -153,6 +162,46 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["out_dir"],
         },
     },
+    {
+        "name": "render_csv_plot",
+        "description": "Compile raw experiment .csv/.tsv/.json data (or inline rows/matrix) directly into colorblind-safe (Okabe-Ito/IEEE/Nature) publication SVG + HTML + 300-DPI PNG (line with CI bands, grouped bar with significance brackets, Pareto scatter, or confusion/correlation heatmap; zero matplotlib).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "data_path": {"type": "string"},
+                "data": {"type": ["array", "object"]},
+                "out_dir": {"type": "string"},
+                "kind": {"type": "string", "enum": list(SUPPORTED_PLOT_KINDS), "default": "line"},
+                "title": {"type": "string"},
+                "subtitle": {"type": "string"},
+                "slug": {"type": "string"},
+                "x_col": {"type": "string"},
+                "y_col": {"type": "string"},
+                "y_cols": {"type": "array", "items": {"type": "string"}},
+                "series_col": {"type": "string"},
+                "err_col": {"type": "string"},
+                "ci_low_col": {"type": "string"},
+                "ci_high_col": {"type": "string"},
+                "label_col": {"type": "string"},
+                "x_label": {"type": "string"},
+                "y_label": {"type": "string"},
+                "palette": {"type": "string", "enum": list(SUPPORTED_PALETTES), "default": "okabe-ito"},
+                "skin": {"type": "string", "enum": list(SKINS.keys()), "default": "academic"},
+                "error_style": {"type": "string", "enum": ["band", "bars", "both"], "default": "band"},
+                "significance": {"type": "array", "items": {"type": ["string", "object"]}},
+                "pareto": {"type": "string", "enum": list(SUPPORTED_PARETO_MODES), "default": "max-y,min-x"},
+                "colormap": {"type": "string", "enum": ["auto", *SUPPORTED_COLORMAPS], "default": "auto"},
+                "normalize_rows": {"type": "boolean", "default": False},
+                "ref_y": {"type": "number"},
+                "ref_label": {"type": "string"},
+                "width": {"type": "integer", "default": 880},
+                "height": {"type": "integer", "default": 520},
+                "dpi": {"type": "integer", "default": 300},
+                "export_png": {"type": "boolean", "default": True},
+            },
+            "required": ["out_dir"],
+        },
+    },
 ]
 
 
@@ -190,7 +239,12 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             min_photo_laplacian=float(args.get("min_photo_laplacian", 80.0)),
             min_diagram_edge_p95=float(args.get("min_diagram_edge_p95", 65.0)),
         )
-        written = write_audit_reports(report, out_json=args.get("out_json"), out_md=args.get("out_md"))
+        written = write_audit_reports(
+            report,
+            out_json=args.get("out_json"),
+            out_md=args.get("out_md"),
+            out_html=args.get("out_html"),
+        )
         if written:
             report["reports_written"] = written
         return report
@@ -208,7 +262,12 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             min_photo_laplacian=float(args.get("min_photo_laplacian", 80.0)),
             min_diagram_edge_p95=float(args.get("min_diagram_edge_p95", 65.0)),
         )
-        written = write_manuscript_audit_reports(report, out_json=args.get("out_json"), out_md=args.get("out_md"))
+        written = write_manuscript_audit_reports(
+            report,
+            out_json=args.get("out_json"),
+            out_md=args.get("out_md"),
+            out_html=args.get("out_html"),
+        )
         if written:
             report["reports_written"] = written
         return report
@@ -267,6 +326,40 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if args.get("spec_path"):
             return render_diagram_from_file(args["spec_path"], args["out_dir"], **kwargs)
         raise ValueError("Provide either 'spec_path' or inline 'spec' object.")
+
+    if name == "render_csv_plot":
+        return render_csv_plot(
+            data_path=args.get("data_path"),
+            data=args.get("data"),
+            out_dir=args["out_dir"],
+            kind=str(args.get("kind", "line")),
+            title=args.get("title"),
+            subtitle=str(args.get("subtitle", "")),
+            slug=args.get("slug"),
+            x_col=args.get("x_col"),
+            y_col=args.get("y_col"),
+            y_cols=args.get("y_cols"),
+            series_col=args.get("series_col"),
+            err_col=args.get("err_col"),
+            ci_low_col=args.get("ci_low_col"),
+            ci_high_col=args.get("ci_high_col"),
+            label_col=args.get("label_col"),
+            x_label=str(args.get("x_label", "")),
+            y_label=str(args.get("y_label", "")),
+            palette=str(args.get("palette", "okabe-ito")),
+            skin_name=str(args.get("skin", "academic")),
+            error_style=str(args.get("error_style", "band")),
+            significance=args.get("significance"),
+            pareto=str(args.get("pareto", "max-y,min-x")),
+            colormap=str(args.get("colormap", "auto")),
+            normalize_rows=bool(args.get("normalize_rows", False)),
+            ref_y=float(args["ref_y"]) if args.get("ref_y") is not None else None,
+            ref_label=str(args.get("ref_label", "")),
+            width=int(args.get("width", 880)),
+            height=int(args.get("height", 520)),
+            dpi=int(args.get("dpi", 300)),
+            export_png=bool(args.get("export_png", True)),
+        )
 
     raise ValueError(f"Unknown MCP tool: {name}")
 

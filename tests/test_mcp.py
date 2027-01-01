@@ -34,7 +34,9 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
         "batch_enhance_images",
         "list_diagram_templates",
         "render_diagram",
+        "render_csv_plot",
     }.issubset(tool_names)
+    assert len(listed["result"]["tools"]) == 10
 
     # Verify MCP schema enumerates all 10 diagram templates
     render_tool = next(t for t in listed["result"]["tools"] if t["name"] == "render_diagram")
@@ -190,6 +192,52 @@ def test_mcp_protocol_initialize_list_and_calls(tmp_path: Path) -> None:
     man_payload = json.loads(r_man["result"]["content"][0]["text"])
     assert man_payload["manuscript_type"] == "tex"
     assert man_payload["summary"]["missing"] == 1
+    assert "consistency" in man_payload
+
+    # Call render_csv_plot via MCP with inline data + audit_images --out-html
+    r_plot = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 100,
+            "method": "tools/call",
+            "params": {
+                "name": "render_csv_plot",
+                "arguments": {
+                    "out_dir": str(tmp_path / "mcp_plot"),
+                    "kind": "scatter",
+                    "title": "MCP Pareto",
+                    "pareto": "max-y,min-x",
+                    "export_png": False,
+                    "data": [
+                        {"model": "A", "latency": 5.0, "acc": 85.0},
+                        {"model": "B", "latency": 12.0, "acc": 83.0},
+                        {"model": "C", "latency": 9.0, "acc": 92.0},
+                    ],
+                },
+            },
+        }
+    )
+    assert r_plot is not None and r_plot["result"]["isError"] is False
+    p_payload = json.loads(r_plot["result"]["content"][0]["text"])
+    assert p_payload["geometry_check"]["passed"] is True
+    assert p_payload["stats"]["pareto_count"] == 2
+    assert Path(p_payload["svg_path"]).is_file()
+
+    out_html = tmp_path / "mcp_audit.html"
+    ra_html = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 101,
+            "method": "tools/call",
+            "params": {
+                "name": "audit_images",
+                "arguments": {"directory": str(figs), "out_html": str(out_html)},
+            },
+        }
+    )
+    assert ra_html is not None and ra_html["result"]["isError"] is False
+    assert out_html.is_file()
+    assert "data:image/jpeg;base64," in out_html.read_text(encoding="utf-8")
 
 
 def test_mcp_stdio_roundtrip() -> None:

@@ -26,6 +26,13 @@ from agent_sci_media.manuscript import (
     write_manuscript_audit_reports,
 )
 from agent_sci_media.mcp_server import serve_stdio
+from agent_sci_media.plot_csv import (
+    SUPPORTED_COLORMAPS,
+    SUPPORTED_PALETTES,
+    SUPPORTED_PARETO_MODES,
+    SUPPORTED_PLOT_KINDS,
+    render_csv_plot,
+)
 
 
 def _print_json(data: Any) -> None:
@@ -146,7 +153,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         min_diagram_edge_p95=args.min_diagram_edge_p95,
         suggested_output_dir=args.suggested_out_dir,
     )
-    written = write_audit_reports(report, out_json=args.out_json, out_md=args.out_md)
+    written = write_audit_reports(report, out_json=args.out_json, out_md=args.out_md, out_html=args.out_html)
     if written:
         report["reports_written"] = written
 
@@ -174,7 +181,7 @@ def _cmd_audit_doc(args: argparse.Namespace) -> int:
         min_photo_laplacian=args.min_photo_laplacian,
         min_diagram_edge_p95=args.min_diagram_edge_p95,
     )
-    written = write_manuscript_audit_reports(report, out_json=args.out_json, out_md=args.out_md)
+    written = write_manuscript_audit_reports(report, out_json=args.out_json, out_md=args.out_md, out_html=args.out_html)
     if written:
         report["reports_written"] = written
 
@@ -269,6 +276,57 @@ def _cmd_diagram(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_plot_csv(args: argparse.Namespace) -> int:
+    y_cols = [c.strip() for c in args.y_cols.split(",") if c.strip()] if args.y_cols else None
+    res = render_csv_plot(
+        data_path=args.data,
+        out_dir=args.out_dir,
+        kind=args.kind,
+        title=args.title,
+        subtitle=args.subtitle or "",
+        slug=args.slug,
+        x_col=args.x_col,
+        y_col=args.y_col,
+        y_cols=y_cols,
+        series_col=args.series_col,
+        err_col=args.err_col,
+        ci_low_col=args.ci_low_col,
+        ci_high_col=args.ci_high_col,
+        label_col=args.label_col,
+        x_label=args.x_label or "",
+        y_label=args.y_label or "",
+        palette=args.palette,
+        skin_name=args.skin,
+        error_style=args.error_style,
+        significance=args.sig,
+        pareto=args.pareto,
+        colormap=args.colormap,
+        normalize_rows=args.normalize_rows,
+        show_values=not args.no_values,
+        ref_y=args.ref_y,
+        ref_label=args.ref_label or "",
+        width=args.width,
+        height=args.height,
+        dpi=args.dpi,
+        export_png=not args.no_png,
+        font_source=args.font_source,
+        rasterizer=args.rasterizer,
+    )
+    if args.json:
+        _print_json(res)
+    else:
+        print(f"Compiled '{res['slug']}' (plot-csv:{res['kind']}, palette={res['palette']}, skin={res['skin']})")
+        print(f"  HTML: {res['html_path']}")
+        print(f"  SVG : {res['svg_path']} (geometry_ok={res['geometry_check']['passed']})")
+        if res["png_path"]:
+            print(f"  PNG : {res['png_path']} ({res['png_size'][0]}x{res['png_size'][1]} @ {res['png_dpi']} DPI via {res['rasterizer_used']})")
+        else:
+            print("  PNG : skipped")
+        for w in res["warnings"]:
+            print(f"  WARNING: {w}", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-sci-media",
@@ -341,6 +399,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--suggested-out-dir")
     p_aud.add_argument("--out-json")
     p_aud.add_argument("--out-md")
+    p_aud.add_argument("--out-html", help="Write an interactive zero-CDN visual triage HTML report with embedded thumbnails.")
     p_aud.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
     p_aud.add_argument("--json", action="store_true")
     p_aud.set_defaults(func=_cmd_audit)
@@ -360,6 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_adoc.add_argument("--min-diagram-edge-p95", type=float, default=65.0)
     p_adoc.add_argument("--out-json")
     p_adoc.add_argument("--out-md")
+    p_adoc.add_argument("--out-html", help="Write an interactive zero-CDN visual triage HTML report with embedded thumbnails.")
     p_adoc.add_argument("--strict", action="store_true", help="Exit 2 if any figure fails audit.")
     p_adoc.add_argument("--json", action="store_true")
     p_adoc.set_defaults(func=_cmd_audit_doc)
@@ -397,6 +457,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_dia.add_argument("--rasterizer", default="auto")
     p_dia.add_argument("--json", action="store_true")
     p_dia.set_defaults(func=_cmd_diagram)
+
+    p_plot = sub.add_parser(
+        "plot-csv",
+        help="Compile raw experiment .csv/.tsv/.json directly into colorblind-safe publication SVG + HTML + 300-DPI PNG (zero matplotlib).",
+    )
+    p_plot.add_argument("data", help="Input .csv, .tsv, or .json experiment data file.")
+    p_plot.add_argument("--out-dir", required=True, help="Output directory for .svg, .html, and .png.")
+    p_plot.add_argument("--kind", default="line", choices=list(SUPPORTED_PLOT_KINDS))
+    p_plot.add_argument("--title", default=None)
+    p_plot.add_argument("--subtitle", default="")
+    p_plot.add_argument("--slug", default=None)
+    p_plot.add_argument("--x-col", default=None)
+    p_plot.add_argument("--y-col", default=None)
+    p_plot.add_argument("--y-cols", default=None, help="Comma-separated Y series column names.")
+    p_plot.add_argument("--series-col", default=None, help="Grouping column for tidy/long CSV or scatter plots.")
+    p_plot.add_argument("--err-col", default=None)
+    p_plot.add_argument("--ci-low-col", default=None)
+    p_plot.add_argument("--ci-high-col", default=None)
+    p_plot.add_argument("--label-col", default=None)
+    p_plot.add_argument("--x-label", default="")
+    p_plot.add_argument("--y-label", default="")
+    p_plot.add_argument("--palette", default="okabe-ito", choices=list(SUPPORTED_PALETTES))
+    p_plot.add_argument("--skin", default="academic", choices=list(SKINS.keys()))
+    p_plot.add_argument("--error-style", default="band", choices=["band", "bars", "both"])
+    p_plot.add_argument("--sig", action="append", metavar="GROUP:A:B:LABEL", help="Statistical significance bracket (repeatable).")
+    p_plot.add_argument("--pareto", default="max-y,min-x", choices=list(SUPPORTED_PARETO_MODES))
+    p_plot.add_argument("--colormap", default="auto", choices=["auto", *SUPPORTED_COLORMAPS])
+    p_plot.add_argument("--normalize-rows", action="store_true", help="Normalize heatmap rows to percentages.")
+    p_plot.add_argument("--no-values", action="store_true", help="Hide bar value labels.")
+    p_plot.add_argument("--ref-y", type=float, default=None)
+    p_plot.add_argument("--ref-label", default="")
+    p_plot.add_argument("--width", type=int, default=880)
+    p_plot.add_argument("--height", type=int, default=520)
+    p_plot.add_argument("--dpi", type=int, default=300)
+    p_plot.add_argument("--no-png", action="store_true")
+    p_plot.add_argument("--font-source", default="system", choices=["system", "web"])
+    p_plot.add_argument("--rasterizer", default="auto")
+    p_plot.add_argument("--json", action="store_true")
+    p_plot.set_defaults(func=_cmd_plot_csv)
 
     p_mcp = sub.add_parser("mcp", help="Run stdio JSON-RPC 2.0 MCP server.")
     p_mcp.set_defaults(func=lambda _args: serve_stdio())

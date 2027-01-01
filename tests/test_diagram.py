@@ -310,7 +310,11 @@ def test_docs_gallery_is_zero_cdn_and_embeds_all_10_templates() -> None:
         "roadmap",
         "state_machine",
         "ablation_table",
+        "plot-csv-line",
+        "plot-csv-bar",
+        "plot-csv-scatter",
+        "plot-csv-heatmap",
     ):
         assert f'data-template="{tpl}"' in text
-    assert text.count("<svg ") == 10
+    assert text.count("<svg ") == 14
 

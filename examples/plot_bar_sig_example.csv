@@ -1,0 +1,5 @@
+dataset,Baseline,Baseline_err,Dense_CNN,Dense_CNN_err,Ours_Hybrid,Ours_Hybrid_err
+Bench-A,78.4,1.6,84.2,1.3,91.8,0.9
+Bench-B,72.1,1.9,79.5,1.5,88.6,1.1
+Bench-C,81.0,1.4,85.8,1.2,93.4,0.8
+Bench-D,68.5,2.1,76.3,1.7,86.2,1.2

@@ -20,6 +20,11 @@ from typing import Any
 from PIL import Image
 
 from agent_sci_media.audit import PRINT_WIDTH_PRESETS_CM
+from agent_sci_media.consistency import (
+    analyze_figure_color_accessibility,
+    compute_manuscript_consistency,
+    render_audit_html,
+)
 from agent_sci_media.enhance import IMAGE_EXTENSIONS, compute_sharpness_metrics
 
 EMU_PER_INCH = 914400.0
@@ -83,6 +88,8 @@ class ManuscriptFigureFinding:
     notes: list[str] = field(default_factory=list)
     recommended_scale: float = 1.0
     recommended_action: str = "OK"
+    colorblind_safe: bool = True
+    fg_bg_contrast: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -268,6 +275,7 @@ def _evaluate_raster_figure(
             meta_dpi = None
 
     metrics = compute_sharpness_metrics(im, has_alpha=has_alpha)
+    cb_info = analyze_figure_color_accessibility(im, kind_guess=metrics.kind_guess)
     nat_aspect = w / max(1, h)
 
     issues: list[str] = []
@@ -365,6 +373,12 @@ def _evaluate_raster_figure(
             notes.append("Diagram/UI figure stored as lossy JPEG; prefer lossless PNG or vector SVG/PDF.")
             severity = _bump_severity(severity, "warn")
 
+    # 5. Colorblind & contrast accessibility check (diagrams/charts)
+    for cb_issue in cb_info["issues"]:
+        issues.append(cb_issue)
+        severity = _bump_severity(severity, "warn")
+    notes.extend(cb_info["notes"])
+
     # Remediation summary
     actions: list[str] = []
     if "ASPECT_DISTORTION" in issues:
@@ -409,6 +423,8 @@ def _evaluate_raster_figure(
         notes=notes,
         recommended_scale=rec_scale,
         recommended_action="; ".join(actions) if actions else "OK",
+        colorblind_safe=bool(cb_info["colorblind_safe"]),
+        fg_bg_contrast=cb_info["fg_bg_contrast"],
     )
 
 
@@ -1100,6 +1116,8 @@ def _build_manuscript_report(
         "warn": sum(1 for f in findings if f.severity == "warn"),
         "fail": sum(1 for f in findings if f.severity == "fail"),
     }
+    findings_dicts = [f.to_dict() for f in findings]
+    consistency = compute_manuscript_consistency(findings_dicts, target_dpi=target_dpi)
     return {
         "manuscript": str(manuscript_path),
         "manuscript_type": manuscript_type,
@@ -1111,7 +1129,8 @@ def _build_manuscript_report(
             "max_aspect_distortion": max_aspect_distortion,
         },
         "summary": summary,
-        "findings": [f.to_dict() for f in findings],
+        "consistency": consistency,
+        "findings": findings_dicts,
     }
 
 
@@ -1146,6 +1165,21 @@ def render_manuscript_audit_markdown(report: dict[str, Any]) -> str:
             f"| `{f['figure_id']}` | {f['location']} | `{f['source_ref']}` | {px} | {disp} | "
             f"{dpi_str} | {dist_str} | **{f['severity'].upper()}** | {issues} | {f['recommended_action']} |"
         )
+    consistency = report.get("consistency") or {}
+    if consistency:
+        lines.extend(
+            [
+                "",
+                f"## Cross-Figure Style Consistency (`{consistency.get('consistency_score', 100)}/100`)",
+                "",
+            ]
+        )
+        c_warns = consistency.get("warnings") or []
+        if c_warns:
+            for w in c_warns:
+                lines.append(f"- **{w['code']}**: {w['message']} — *{w['recommendation']}*")
+        else:
+            lines.append("- All cross-figure style consistency checks passed.")
     return "\n".join(lines) + "\n"
 
 
@@ -1154,19 +1188,23 @@ def write_manuscript_audit_reports(
     *,
     out_json: str | Path | None = None,
     out_md: str | Path | None = None,
+    out_html: str | Path | None = None,
 ) -> dict[str, str]:
     """Write manuscript audit reports without ever overwriting the audited manuscript."""
     src = Path(report["manuscript"]).resolve()
     written: dict[str, str] = {}
-    for key, target, content in (
-        ("json", out_json, json.dumps(report, ensure_ascii=False, indent=2)),
-        ("markdown", out_md, render_manuscript_audit_markdown(report)),
-    ):
+    for key, target in (("json", out_json), ("markdown", out_md), ("html", out_html)):
         if target is None:
             continue
         dst = Path(target).resolve()
         if dst == src:
             raise ValueError(f"Refusing to overwrite audited manuscript '{src}' with {key} report.")
+        if key == "json":
+            content = json.dumps(report, ensure_ascii=False, indent=2)
+        elif key == "markdown":
+            content = render_manuscript_audit_markdown(report)
+        else:
+            content = render_audit_html(report)
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(content, encoding="utf-8")
         written[key] = str(dst)

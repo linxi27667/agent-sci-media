@@ -1,7 +1,7 @@
 [project]
 name = "agent-sci-media"
-version = "0.3.0"
-description = "AI-native scientific figure toolkit: multi-backend super-resolution/deblurring (Real-ESRGAN NCNN/PyTorch + deterministic classical fallback), publication-grade HTML/SVG vector diagram generator, thesis figure DPI/blur auditor, and stdio MCP server."
+version = "0.4.0"
+description = "AI-native scientific figure toolkit: multi-backend super-resolution/deblurring, zero-matplotlib CSV-to-publication-SVG plot compiler, HTML/SVG vector diagram generator, cross-figure manuscript consistency auditor + interactive HTML triage report, and stdio MCP server."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

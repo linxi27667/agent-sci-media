@@ -1,20 +1,22 @@
-"""Generate the zero-CDN GitHub Pages SVG template gallery (`docs/index.html`).
+"""Generate the zero-CDN GitHub Pages SVG template & CSV plot gallery (`docs/index.html`).
 
-Renders all 10 built-in publication vector diagram templates directly through
-`agent_sci_media.diagram.templates.render_template_svg` so every SVG in the
-gallery is real, verified output from the package itself.
+Renders all 10 built-in publication vector diagram templates and all 4 zero-matplotlib
+`plot-csv` publication chart compilers directly through `agent_sci_media` so every SVG
+in the gallery is real, verified output from the package itself.
 """
 
 from __future__ import annotations
 
 import html
 import json
+import tempfile
 from pathlib import Path
 
 from agent_sci_media import __version__
 from agent_sci_media.diagram.svg_primitives import check_svg_geometry
 from agent_sci_media.diagram.templates import TEMPLATE_CATALOG, render_template_svg
 from agent_sci_media.diagram.themes import FONT_MONO, FONT_SANS, FONT_TITLE, get_skin
+from agent_sci_media.plot_csv import render_csv_plot
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
@@ -31,6 +33,57 @@ GALLERY_ITEMS: list[tuple[str, str, str, str]] = [
     ("roadmap", "roadmap_example.json", "engineering", "Phase-grouped Gantt progress bars, checkpoint line & milestone track"),
     ("state_machine", "state_machine_example.json", "academic", "Initial/final/fault states, entry compartments, self-loops & guarded transitions"),
     ("ablation_table", "ablation_table_example.json", "academic", "Booktabs/IEEE statistical table with cmidrules, bold best, underline 2nd & delta badges"),
+]
+
+PLOT_CSV_GALLERY_ITEMS: list[dict[str, object]] = [
+    {
+        "kind": "line",
+        "file": "plot_line_ci_example.csv",
+        "title": "Training Convergence With ±1σ Confidence Bands",
+        "subtitle": "Okabe-Ito colorblind-safe palette · wide CSV auto-paired *_err columns · zero matplotlib",
+        "x_label": "Training Epoch",
+        "y_label": "Validation Accuracy (%)",
+        "palette": "okabe-ito",
+        "error_style": "band",
+        "ref_y": 90.0,
+        "ref_label": "Target 90%",
+    },
+    {
+        "kind": "bar",
+        "file": "plot_bar_sig_example.csv",
+        "title": "Cross-Benchmark Grouped Bar Comparison With Significance Brackets",
+        "subtitle": "IEEE palette · error whiskers + orthogonal statistical significance annotations",
+        "x_label": "Evaluation Benchmark",
+        "y_label": "F1 Score (%)",
+        "palette": "ieee",
+        "significance": [
+            "Bench-A:Baseline:Ours_Hybrid:***",
+            "Bench-B:Dense_CNN:Ours_Hybrid:**",
+            "Bench-C:Baseline:Ours_Hybrid:***",
+            "Bench-D:Dense_CNN:Ours_Hybrid:**",
+        ],
+    },
+    {
+        "kind": "scatter",
+        "file": "plot_pareto_example.csv",
+        "title": "Accuracy vs. Inference Latency Pareto Frontier",
+        "subtitle": "Automatic non-dominated frontier computation (max-y, min-x) with collision-nudged callouts",
+        "x_label": "Inference Latency (ms)",
+        "y_label": "Top-1 Accuracy (%)",
+        "palette": "okabe-ito",
+        "pareto": "max-y,min-x",
+    },
+    {
+        "kind": "heatmap",
+        "file": "plot_heatmap_example.csv",
+        "title": "4-Class Diagnostic Confusion Matrix (Row-Normalized)",
+        "subtitle": "Perceptual teal colormap with WCAG auto-contrast cell annotations & numeric colorbar",
+        "x_label": "Predicted Class",
+        "y_label": "True Class",
+        "palette": "okabe-ito",
+        "colormap": "teal",
+        "normalize_rows": True,
+    },
 ]
 
 
@@ -90,6 +143,67 @@ def build_gallery_html(skin_name: str = "academic") -> str:
     assert len(GALLERY_ITEMS) == len(TEMPLATE_CATALOG), (
         f"Gallery covers {len(GALLERY_ITEMS)} templates, catalog has {len(TEMPLATE_CATALOG)}"
     )
+
+    with tempfile.TemporaryDirectory(prefix="asm_gallery_plots_") as tmp_plot_dir:
+        for p_idx, pcfg in enumerate(PLOT_CSV_GALLERY_ITEMS, start=len(GALLERY_ITEMS) + 1):
+            csv_file = str(pcfg["file"])
+            kind = str(pcfg["kind"])
+            p_slug = f"gal-{p_idx:02d}-plot-{kind}"
+            p_res = render_csv_plot(
+                data_path=EXAMPLES_DIR / csv_file,
+                out_dir=tmp_plot_dir,
+                kind=kind,
+                title=str(pcfg["title"]),
+                subtitle=str(pcfg["subtitle"]),
+                slug=p_slug,
+                x_label=str(pcfg["x_label"]),
+                y_label=str(pcfg["y_label"]),
+                palette=str(pcfg["palette"]),
+                skin_name=skin_name,
+                error_style=str(pcfg.get("error_style", "band")),
+                significance=pcfg.get("significance"),  # type: ignore[arg-type]
+                pareto=str(pcfg.get("pareto", "max-y,min-x")),
+                colormap=str(pcfg.get("colormap", "auto")),
+                normalize_rows=bool(pcfg.get("normalize_rows", False)),
+                ref_y=pcfg.get("ref_y"),  # type: ignore[arg-type]
+                ref_label=str(pcfg.get("ref_label", "")),
+                export_png=False,
+            )
+            geom = p_res["geometry_check"]
+            if not geom["passed"]:
+                raise RuntimeError(f"Gallery plot-csv '{kind}' failed geometry check: {geom['issues']}")
+            svg_text = Path(p_res["svg_path"]).read_text(encoding="utf-8")
+            vb = geom["viewbox"]
+            csv_preview = (EXAMPLES_DIR / csv_file).read_text(encoding="utf-8-sig").strip()
+            cli_cmd = (
+                f"uv run agent-sci-media plot-csv examples/{csv_file} --kind {kind} "
+                f"--palette {pcfg['palette']} --skin {skin_name} --out-dir outputs/plots --dpi 300"
+            )
+            cards_html.append(
+                f"""      <article class="card" data-category="plots" data-template="plot-csv-{html.escape(kind)}">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">{p_idx:02d} · Direct CSV-to-SVG Plot Compiler (v0.4 · Zero Matplotlib)</div>
+            <h2><code>plot-csv --kind {html.escape(kind)}</code> — {html.escape(str(pcfg['title']))}</h2>
+            <p class="card-desc">{html.escape(str(pcfg['subtitle']))}</p>
+          </div>
+          <div class="card-badges">
+            <span class="badge">{int(vb[0])}×{int(vb[1])} px</span>
+            <span class="badge badge-ok">Colorblind-Safe · XML valid</span>
+          </div>
+        </div>
+        <div class="svg-stage">
+          {svg_text}
+        </div>
+        <div class="card-foot">
+          <div class="cli-row"><code>{html.escape(cli_cmd)}</code></div>
+          <details class="spec-details">
+            <summary>Inspect Raw CSV Data (<code>examples/{html.escape(csv_file)}</code>)</summary>
+            <pre><code>{html.escape(csv_preview)}</code></pre>
+          </details>
+        </div>
+      </article>"""
+            )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -352,17 +466,18 @@ def build_gallery_html(skin_name: str = "academic") -> str:
         zero third-party fonts, WCAG ≥ 4.5:1 contrast, 4 px structural grid, and 300/600 DPI PNG export ready for IEEE, Nature, and thesis manuscripts.
       </p>
       <div class="stats-row">
-        <div class="stat"><strong>10</strong> Built-In Templates</div>
-        <div class="stat"><strong>6</strong> Contrast-Verified Skins</div>
-        <div class="stat"><strong>9</strong> Stdio MCP Tools</div>
-        <div class="stat"><strong>.docx / .tex</strong> Full-Manuscript Auditor</div>
+        <div class="stat"><strong>10</strong> Vector Templates</div>
+        <div class="stat"><strong>4</strong> CSV Plot Compilers (v0.4)</div>
+        <div class="stat"><strong>10</strong> Stdio MCP Tools</div>
+        <div class="stat"><strong>.docx / .tex</strong> Consistency + HTML Audit</div>
         <div class="stat"><strong>Zero-CDN</strong> Offline Safe</div>
       </div>
     </header>
 
     <div class="toolbar">
       <div class="filters" role="tablist" aria-label="Filter templates by category">
-        <button class="filter-btn active" data-filter="all" type="button">All (10)</button>
+        <button class="filter-btn active" data-filter="all" type="button">All (14)</button>
+        <button class="filter-btn" data-filter="plots" type="button">Data Plots · plot-csv (4)</button>
         <button class="filter-btn" data-filter="systems" type="button">Systems &amp; Workflows (4)</button>
         <button class="filter-btn" data-filter="engineering" type="button">Engineering (4)</button>
         <button class="filter-btn" data-filter="academic" type="button">Academic &amp; Stats (2)</button>
@@ -412,7 +527,10 @@ def main() -> int:
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
     out_html = DOCS_DIR / "index.html"
     out_html.write_text(build_gallery_html("academic"), encoding="utf-8")
-    print(f"Wrote {out_html} ({out_html.stat().st_size} bytes, {len(GALLERY_ITEMS)} templates)")
+    print(
+        f"Wrote {out_html} ({out_html.stat().st_size} bytes, "
+        f"{len(GALLERY_ITEMS)} templates + {len(PLOT_CSV_GALLERY_ITEMS)} plot-csv charts)"
+    )
     return 0
 
 

@@ -1,26 +1,32 @@
 # agent-sci-media
 
-AI-native scientific figure toolkit built for theses, papers, and technical reports (**v0.3.0**):
+AI-native scientific figure toolkit built for theses, papers, and technical reports (**v0.4.0**):
 
-- **Live Zero-CDN Template Gallery**: [https://linxi27667.github.io/agent-sci-media/](https://linxi27667.github.io/agent-sci-media/)
+- **Live Zero-CDN Template & CSV Plot Gallery**: [https://linxi27667.github.io/agent-sci-media/](https://linxi27667.github.io/agent-sci-media/)
 
 ## Core Capabilities
 
-1. **Multi-Backend Super-Resolution & Deblurring (`enhance` / `batch-enhance`)**:
+1. **Direct Data-to-Publication-SVG Plot Compiler (`plot-csv` / `render_csv_plot`, new in v0.4)**:
+   Compiles raw experiment `.csv` / `.tsv` / `.json` files directly into crisp, colorblind-safe (`okabe-ito` / `ieee` / `nature` / `mono-print`), zero-CDN publication `.svg` + `.html` + 300/600 DPI `.png` figures — **zero matplotlib dependency required**:
+   - `line`: multi-series convergence/ablation curves with automatic `*_err` / `*_lo`+`*_hi` translucent confidence bands and/or error whiskers
+   - `bar`: grouped bar comparisons with error bars and orthogonal statistical significance brackets (`--sig "Bench-A:Baseline:Ours:***"`)
+   - `scatter`: automatic non-dominated Pareto optimal frontier computation (`--pareto max-y,min-x`) with collision-nudged callouts
+   - `heatmap`: confusion & correlation matrices with automatic diverging/sequential colormaps, row normalization (`--normalize-rows`), and WCAG contrast-adaptive cell labels
+2. **Cross-Figure Manuscript Style Consistency Auditor & Interactive Zero-CDN HTML Triage Report (`audit` / `audit-doc --out-html`, new in v0.4)**:
+   - Extends both directory (`audit`) and `.docx`/`.tex` (`audit-doc`) audits with manuscript-wide consistency diagnostics (`consistency_score` 0–100): flags mismatched aspect ratios, inconsistent effective DPI tiers, mixed JPEG/PNG/vector diagram formats, conflicting embedded DPI metadata, and diagram colorblind red-green / low-contrast hazards.
+   - `--out-html` renders an interactive, offline Zero-CDN visual triage report with embedded base64 thumbnails (even straight out of `.docx` `word/media/*` in read-only mode), status/colorblind filters, and one-click copy-paste fix commands.
+3. **Multi-Backend Super-Resolution & Deblurring (`enhance` / `batch-enhance`)**:
    Routes automatically across `realesrgan-ncnn-vulkan` → local PyTorch `Real-ESRGAN` → OpenCV classical fallback → always-available Pillow/NumPy classical fallback (luminance-only Richardson-Lucy Gaussian deconvolution + Lanczos resampling + gentle unsharp mask).
    **Strict honesty contract**: every CLI, manifest, contact sheet, and MCP response reports `backend_used`, `is_ai_super_resolution`, and `fallback_reason`. Classical fallbacks never masquerade as neural AI super-resolution.
-2. **Publication-Grade Vector Diagram Generator (`diagram` — 10 Templates)**:
+4. **Publication-Grade Vector Diagram Generator (`diagram` — 10 Templates)**:
    Generates self-contained offline-ready `.html`, accessible XML-valid standalone `.svg`, and 300/600 DPI `.png` (via auto-detected Playwright, Edge/Chrome headless, or CairoSVG) from compact JSON/YAML specs. Built-in templates (10):
    - **Systems & Workflows (4)**: `architecture`, `flowchart`, `layered_stack`, `comparison_matrix`
-   - **Engineering & Hardware (4)**: `timing_wave` (SPI/I2C/UART/RS-485/PWM waveforms & bus blocks), `hardware_topology` (power tree, isolation barriers & peripheral buses), `metric_chart` (grouped-bar & multi-series line charts with error bars, reference lines & best-value callouts), `roadmap` (phase-grouped Gantt charts & proportional milestone timelines)
-   - **Academic & Statistical (2, new in v0.3)**: `state_machine` (FSM initial/final/fault states, entry/exit compartments, self-loops & guarded transitions `[guard] / action`), `ablation_table` (booktabs/IEEE statistical comparison tables with `\cmidrule` grouped metrics, component toggles, bold best, underlined second-best & baseline delta badges)
-3. **Full-Manuscript Figure Auditor & Isolated `.docx` Replacer (`audit-doc` / `replace-doc-figures`, new in v0.3)**:
-   - **Pure-stdlib read-only `.docx` & `.tex` auditor (`audit-doc`)**: inspects embedded `word/media/*` against exact DrawingML/VML print extents in `word/document.xml` (EMUs → cm) and parses LaTeX `\includegraphics[width=...,height=...]{...}` + `\graphicspath`. Reports true effective print DPI, aspect ratio distortion %, missing files, unreferenced orphan media, blur, lossy diagram JPEGs, and actionable remediations (`--out-md`, `--out-json`).
-   - **Safe isolated `.docx` figure replacer (`replace-doc-figures`)**: copies the `.docx` to a distinct `--out` path and swaps specified `word/media/*` entries (including automatic `.rels` + `[Content_Types].xml` sync on `.jpg → .png` upgrades) while guaranteeing via SHA-256 verification that the original manuscript is **never mutated**.
-4. **Read-Only Figure Directory Auditor (`audit`) & Environment Doctor (`doctor`)**:
-   Scans standalone figure directories without modifying a single byte, and diagnoses local AI SR binaries, model weights, PyTorch/CUDA, OpenCV, and SVG→PNG rasterizers honestly.
-5. **Stdio MCP Server (`agent-sci-media mcp` — 9 Tools)**:
-   Zero-SDK JSON-RPC 2.0 MCP server exposing `doctor`, `list_backends`, `get_image_metrics`, `audit_images`, `audit_manuscript`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, and `render_diagram`.
+   - **Engineering & Hardware (4)**: `timing_wave`, `hardware_topology`, `metric_chart`, `roadmap`
+   - **Academic & Statistical (2)**: `state_machine`, `ablation_table`
+5. **Isolated `.docx` Figure Replacer (`replace-doc-figures`) & Environment Doctor (`doctor`)**:
+   Safely copies `.docx` to a distinct `--out` path and swaps `word/media/*` entries (syncing `.rels` and `[Content_Types].xml`) while proving via SHA-256 that the original manuscript is never mutated.
+6. **Stdio MCP Server (`agent-sci-media mcp` — 10 Tools)**:
+   Zero-SDK JSON-RPC 2.0 MCP server exposing `doctor`, `list_backends`, `get_image_metrics`, `audit_images`, `audit_manuscript`, `enhance_image`, `batch_enhance_images`, `list_diagram_templates`, `render_diagram`, and `render_csv_plot`.
 
 ## Quick Start (`uv`)
 
@@ -30,12 +36,18 @@ uv sync --extra dev
 # 1. Run environment doctor (AI SR engines, weights, CUDA/Vulkan, rasterizers + setup guide)
 uv run agent-sci-media doctor
 
-# 2. Audit a standalone figure directory (strictly read-only)
-uv run agent-sci-media audit path/to/figs --preset a4-body --target-dpi 300 --out-md audit.md --out-json audit.json
+# 2. Audit a standalone figure directory with cross-figure consistency + interactive HTML triage report
+uv run agent-sci-media audit path/to/figs --preset a4-body --target-dpi 300 --out-md audit.md --out-json audit.json --out-html audit_triage.html
 
-# 3. Audit an entire .docx or .tex manuscript (effective print DPI, aspect distortion, missing refs)
-uv run agent-sci-media audit-doc path/to/manuscript.docx --target-dpi 300 --out-md doc_audit.md --out-json doc_audit.json
-uv run agent-sci-media audit-doc path/to/paper.tex --preset ieee-double --target-dpi 300 --out-md tex_audit.md
+# 3. Audit an entire .docx or .tex manuscript (effective print DPI, consistency score, embedded thumbnail HTML report)
+uv run agent-sci-media audit-doc path/to/manuscript.docx --target-dpi 300 --out-md doc_audit.md --out-html doc_triage.html
+uv run agent-sci-media audit-doc path/to/paper.tex --preset ieee-double --target-dpi 300 --out-md tex_audit.md --out-html tex_triage.html
+
+# 4. Compile raw experiment CSV/JSON directly into colorblind-safe publication SVG + HTML + 300-DPI PNG (zero matplotlib)
+uv run agent-sci-media plot-csv examples/plot_line_ci_example.csv --kind line --palette okabe-ito --out-dir outputs/plots --dpi 300
+uv run agent-sci-media plot-csv examples/plot_bar_sig_example.csv --kind bar --palette ieee --sig "Bench-A:Baseline:Ours_Hybrid:***" --out-dir outputs/plots --dpi 300
+uv run agent-sci-media plot-csv examples/plot_pareto_example.csv --kind scatter --pareto max-y,min-x --out-dir outputs/plots --dpi 300
+uv run agent-sci-media plot-csv examples/plot_heatmap_example.csv --kind heatmap --normalize-rows --out-dir outputs/plots --dpi 300
 
 # 4. Safely replace figures inside a COPY of a .docx manuscript (original never mutated)
 uv run agent-sci-media replace-doc-figures manuscript.docx --out manuscript_fixed.docx --from-dir enhanced_figs/ --json

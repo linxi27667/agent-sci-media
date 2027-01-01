@@ -13,6 +13,11 @@ from typing import Any
 
 from PIL import Image
 
+from agent_sci_media.consistency import (
+    analyze_figure_color_accessibility,
+    compute_manuscript_consistency,
+    render_audit_html,
+)
 from agent_sci_media.enhance import IMAGE_EXTENSIONS, compute_sharpness_metrics
 
 VECTOR_EXTENSIONS = {".svg", ".eps", ".pdf"}
@@ -50,6 +55,8 @@ class AuditFinding:
     recommended_scale: float = 1.0
     recommended_action: str = "OK"
     fix_command: str | None = None
+    colorblind_safe: bool = True
+    fg_bg_contrast: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -112,6 +119,7 @@ def audit_directory(
                 except (TypeError, ValueError):
                     meta_dpi = None
             metrics = compute_sharpness_metrics(im, has_alpha=has_alpha)
+            cb_info = analyze_figure_color_accessibility(im, kind_guess=metrics.kind_guess)
 
         aspect = w / max(1, h)
         # Estimate realistic print placement width capped by portrait max height
@@ -188,6 +196,12 @@ def audit_directory(
         if has_alpha:
             notes.append("Contains alpha channel (preserve PNG/TIFF or flatten onto white for PDF/print).")
 
+        # 5. Colorblind & foreground-contrast accessibility (diagrams/charts only)
+        for cb_issue in cb_info["issues"]:
+            issues.append(cb_issue)
+            bump("warn")
+        notes.extend(cb_info["notes"])
+
         fix_cmd: str | None = None
         if severity != "pass":
             suggested_out = (out_hint_dir / rel).with_suffix(".png")
@@ -231,6 +245,8 @@ def audit_directory(
                 recommended_scale=rec_scale,
                 recommended_action=rec_action,
                 fix_command=fix_cmd,
+                colorblind_safe=bool(cb_info["colorblind_safe"]),
+                fg_bg_contrast=cb_info["fg_bg_contrast"],
             )
         )
 
@@ -250,6 +266,13 @@ def audit_directory(
             f"--recursive --scale 2 --dpi {target_dpi} --format png"
         )
 
+    findings_dicts = [f.to_dict() for f in findings]
+    consistency = compute_manuscript_consistency(
+        findings_dicts,
+        vector_files=vector_files,
+        target_dpi=target_dpi,
+    )
+
     return {
         "directory": str(root),
         "read_only": True,
@@ -262,10 +285,11 @@ def audit_directory(
             "max_aspect_ratio": max_aspect_ratio,
         },
         "summary": counts,
+        "consistency": consistency,
         "vector_files": vector_files,
         "batch_fix_command": batch_cmd,
         "fix_commands": fix_commands,
-        "findings": [f.to_dict() for f in findings],
+        "findings": findings_dicts,
     }
 
 
@@ -294,6 +318,22 @@ def render_audit_markdown(report: dict[str, Any]) -> str:
             f"**{f['severity'].upper()}** | {issues} |"
         )
 
+    consistency = report.get("consistency") or {}
+    if consistency:
+        lines.extend(
+            [
+                "",
+                f"## Cross-Figure Style Consistency (`{consistency.get('consistency_score', 100)}/100`)",
+                "",
+            ]
+        )
+        c_warns = consistency.get("warnings") or []
+        if c_warns:
+            for w in c_warns:
+                lines.append(f"- **{w['code']}**: {w['message']} — *{w['recommendation']}*")
+        else:
+            lines.append("- All cross-figure style consistency checks passed.")
+
     if report["vector_files"]:
         lines.extend(["", "## Vector Assets (Exempt from Raster DPI Checks)", ""])
         for v in report["vector_files"]:
@@ -315,14 +355,17 @@ def write_audit_reports(
     *,
     out_json: str | Path | None = None,
     out_md: str | Path | None = None,
+    out_html: str | Path | None = None,
 ) -> dict[str, str]:
-    """Write audit JSON/Markdown safely, refusing writes inside the audited source dir."""
+    """Write audit JSON/Markdown/HTML safely, refusing writes inside the audited source dir."""
     root = Path(report["directory"]).resolve()
     written: dict[str, str] = {}
-    for key, target, content in (
-        ("json", out_json, json.dumps(report, ensure_ascii=False, indent=2)),
-        ("markdown", out_md, render_audit_markdown(report)),
-    ):
+    targets: list[tuple[str, str | Path | None]] = [
+        ("json", out_json),
+        ("markdown", out_md),
+        ("html", out_html),
+    ]
+    for key, target in targets:
         if target is None:
             continue
         dst = Path(target).resolve()
@@ -330,6 +373,12 @@ def write_audit_reports(
             raise ValueError(
                 f"Refusing to write {key} report inside audited read-only directory '{root}'. Choose an external path."
             )
+        if key == "json":
+            content = json.dumps(report, ensure_ascii=False, indent=2)
+        elif key == "markdown":
+            content = render_audit_markdown(report)
+        else:
+            content = render_audit_html(report)
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(content, encoding="utf-8")
         written[key] = str(dst)
